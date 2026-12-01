@@ -221,10 +221,10 @@ def ejecutar_en_sandbox(
             registro.registrar("ejecuciones_sandbox", segundos=duracion)
             registro.fijar("limites_ultimo_contenedor", asdict(limites))
             # Son observaciones de logs, no equivalencias entre fases Maven y javac.
-            if "QAGENT_JAVA_ETAPA=" in resultado.stdout or comando[-2:] == [
-                "clean",
-                "compile",
-            ]:
+            if "QAGENT_JAVA_ETAPA=" in resultado.stdout or comando[-2:] in (
+                ["clean", "compile"],
+                ["clean", "package"],
+            ):
                 registro.registrar(
                     "fases_compile_observadas",
                     len(re.findall(r"--- compiler:[^\n]*:compile ", resultado.stdout)),

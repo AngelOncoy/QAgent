@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 import tempfile
 import xml.etree.ElementTree as ET
 from collections.abc import Callable
@@ -98,9 +99,38 @@ def ejecutar_pit(
                 indice = comando.comando.index("-f") + 1
                 comando.comando[indice] = "/work/proyecto/.qagent-maven/pom.xml"
                 comando.comando[indice + 1 : indice + 1] = ["-pl", ".", "-am"]
+            comando_ejecucion = comando.comando
+            previos_archivo = copia / ".qagent-maven/.qagent-previos"
+            if previos_archivo.is_file():
+                previos = previos_archivo.read_text(encoding="utf-8").strip()
+                args_pit = []
+                for arg in comando.comando:
+                    if arg == "-am":
+                        continue
+                    if arg == "-Dmaven.repo.local=/opt/qagent/m2":
+                        args_pit.extend(
+                            [
+                                "-Dmaven.repo.local=/work/proyecto/.qagent-m2",
+                                "-Dmaven.repo.local.tail=/opt/qagent/m2",
+                            ]
+                        )
+                    else:
+                        args_pit.append(arg)
+                script = (
+                    "set -u\n"
+                    "mkdir -p /work/proyecto/.qagent-m2\n"
+                    "mvn --offline --batch-mode --no-transfer-progress "
+                    "-Dmaven.repo.local=/work/proyecto/.qagent-m2 "
+                    "-Dmaven.repo.local.tail=/opt/qagent/m2 "
+                    "-f /work/proyecto/.qagent-maven/pom.xml "
+                    f"-pl {shlex.quote(previos)} -am "
+                    "-DskipTests=true -DskipITs=true install || exit $?\n"
+                    'exec "$@"\n'
+                )
+                comando_ejecucion = ["sh", "-c", script, "qagent-pit", *args_pit]
             ejecucion = ejecutar_en_sandbox(
                 imagen or IMAGEN_JAVA,
-                comando.comando,
+                comando_ejecucion,
                 copia,
                 ruta_tests,
                 limites,

@@ -13,13 +13,19 @@ from pathlib import Path, PurePosixPath
 
 from qagent.lenguajes.treesitter import obtener_parser
 from qagent.sandbox.informe_pytest import LIMITE_XML, JUnitInvalido
-from qagent.sandbox.maven import inspeccionar, separar_fuente
+from qagent.sandbox.maven import (
+    analizar_reactor_objetivo,
+    contexto_dependencias,
+    inspeccionar,
+    separar_fuente,
+)
 from qagent.sandbox.modelos import ErrorConstruccionImagen, ErrorPreparacionSandbox
 
 POM = ".qagent-junit.xml"
 TESTS = ".qagent-junit-tests"
 TARGET = ".qagent-junit-target"
 REACTOR = ".qagent-maven"
+PREVIOS = ".qagent-previos"
 MARCA = "QAGENT_JAVA_ETAPA="
 _NS = "http://maven.apache.org/POM/4.0.0"
 _BASE = "/work/proyecto/"
@@ -51,12 +57,23 @@ if [ -f /work/proyecto/{REACTOR}/pom.xml ]; then
   pom=/work/proyecto/{REACTOR}/pom.xml
   reactor=true
 fi
+previos=""
+repo_args="-Dmaven.repo.local=/opt/qagent/m2"
+if [ "$reactor" = true ] && [ -f /work/proyecto/{REACTOR}/{PREVIOS} ]; then
+  previos=$(cat /work/proyecto/{REACTOR}/{PREVIOS})
+  mkdir -p /work/proyecto/.qagent-m2
+  repo_args="-Dmaven.repo.local=/work/proyecto/.qagent-m2 -Dmaven.repo.local.tail=/opt/qagent/m2"
+fi
 ejecutar_maven() {{
-  mvn --offline --batch-mode --no-transfer-progress -Dmaven.repo.local=/opt/qagent/m2 -f "$pom" "$@"
+  mvn --offline --batch-mode --no-transfer-progress $repo_args -f "$pom" "$@"
 }}
 ejecutar_compilacion() {{
   if [ "$reactor" = true ]; then
-    ejecutar_maven -pl "$2" -am "$1"
+    if [ -n "$previos" ]; then
+      ejecutar_maven -pl "$2" "$1"
+    else
+      ejecutar_maven -pl "$2" -am "$1"
+    fi
   else
     ejecutar_maven "$1"
   fi
@@ -67,6 +84,9 @@ if [ ! -f "/work/proyecto/$1" ]; then
   exit 1
 fi
 if [ "$reactor" = true ]; then
+  if [ -n "$previos" ]; then
+    ejecutar_maven -pl "$previos" -am -DskipTests=true -DskipITs=true install || exit $?
+  fi
   ejecutar_compilacion compile "$seleccion" || exit $?
 else
   ejecutar_maven compile || exit $?
@@ -79,7 +99,11 @@ else
 fi
 echo '{MARCA}ejecucion'
 if [ "$reactor" = true ]; then
-  ejecutar_maven -pl "$seleccion" -am test-compile org.jacoco:jacoco-maven-plugin:{version}:prepare-agent surefire:test
+  if [ -n "$previos" ]; then
+    ejecutar_maven -pl "$seleccion" test-compile org.jacoco:jacoco-maven-plugin:{version}:prepare-agent surefire:test
+  else
+    ejecutar_maven -pl "$seleccion" -am test-compile org.jacoco:jacoco-maven-plugin:{version}:prepare-agent surefire:test
+  fi
 else
   ejecutar_maven org.jacoco:jacoco-maven-plugin:{version}:prepare-agent surefire:test
 fi
@@ -128,43 +152,49 @@ def preparar_java(copia: Path, pruebas: Path, modulo: str | None = None) -> None
             raise ValueError(
                 "La ejecución multimódulo requiere una fuente seleccionada explícitamente."
             )
+        contexto = dict(proyecto.archivos)
+        opciones = copia / ".mvn/maven.config"
+        if opciones.is_file():
+            contexto[".mvn/maven.config"] = opciones.read_bytes()
+        contexto_dependencias(contexto)
+        analisis = analizar_reactor_objetivo(contexto, carpeta or ".")
         # Los POM se espejan; fuentes y recursos apuntan a la copia original.
-        # Solo el objetivo recibe pruebas. Los demás módulos compilan con una
-        # carpeta de tests vacía, nunca con los src/test del repositorio.
+        # Solo el objetivo recibe pruebas. Los módulos productores de test-jar
+        # compilan su src/test/java con Surefire desactivado; los demás usan una
+        # carpeta de tests vacía.
         for nombre in proyecto.archivos:
             relativa = Path(nombre).parent
-            seleccionada = relativa.as_posix() == (carpeta or ".")
-            base = _BASE + (
-                relativa.as_posix() + "/" if relativa.as_posix() != "." else ""
+            rel_str = relativa.as_posix()
+            seleccionada = rel_str == (carpeta or ".")
+            es_productor_test_jar = (
+                not seleccionada and rel_str in analisis.productores_test_jar
             )
+            base = _BASE + (rel_str + "/" if rel_str != "." else "")
             _preparar_un_modulo(
                 copia / relativa,
                 pruebas,
                 base=base,
                 objetivo=seleccionada,
                 version_java=versiones.get(nombre),
+                productor_test_jar=es_productor_test_jar,
             )
             temporal = copia / relativa / POM
             arbol = _xml(temporal.read_text(encoding="utf-8"))
             ns = f"{{{_NS}}}" if arbol.tag.startswith("{") else ""
             build = _hijo(arbol, ns + "build")
             _hijo(build, ns + "sourceDirectory").text = base + "src/main/java"
-            recursos = build.find(ns + "resources")
-            if recursos is None:
-                recursos = ET.SubElement(build, ns + "resources")
-                recurso = ET.SubElement(recursos, ns + "resource")
-                ET.SubElement(recurso, ns + "directory").text = (
-                    base + "src/main/resources"
+            _fijar_recursos(
+                build, ns, "resources", "resource", base + "src/main/resources", base
+            )
+            if es_productor_test_jar:
+                _fijar_recursos(
+                    build,
+                    ns,
+                    "testResources",
+                    "testResource",
+                    base + "src/test/resources",
+                    base,
                 )
-            else:
-                for recurso in recursos:
-                    directorio = recurso.find(ns + "directory")
-                    if (
-                        directorio is not None
-                        and directorio.text
-                        and not directorio.text.startswith("/")
-                    ):
-                        directorio.text = base + directorio.text
             destino = copia / REACTOR / nombre
             destino.parent.mkdir(parents=True, exist_ok=True)
             if ns:
@@ -174,7 +204,12 @@ def preparar_java(copia: Path, pruebas: Path, modulo: str | None = None) -> None
             destino.write_bytes(
                 _serializar_pom(arbol, temporal.read_text(encoding="utf-8"))
             )
-        opciones = copia / ".mvn/maven.config"
+        if analisis.requiere_empaquetado_previo and analisis.modulos_previos:
+            previos_destino = copia / REACTOR / PREVIOS
+            previos_destino.parent.mkdir(parents=True, exist_ok=True)
+            previos_destino.write_text(
+                ",".join(analisis.modulos_previos), encoding="utf-8"
+            )
         if opciones.is_file():
             destino = copia / REACTOR / ".mvn/maven.config"
             destino.parent.mkdir(parents=True, exist_ok=True)
@@ -185,6 +220,30 @@ def preparar_java(copia: Path, pruebas: Path, modulo: str | None = None) -> None
         ) from error
 
 
+def _fijar_recursos(
+    build: ET.Element,
+    ns: str,
+    contenedor: str,
+    elemento: str,
+    defecto: str,
+    base: str,
+) -> None:
+    recursos = build.find(ns + contenedor)
+    if recursos is None:
+        recursos = ET.SubElement(build, ns + contenedor)
+        recurso = ET.SubElement(recursos, ns + elemento)
+        ET.SubElement(recurso, ns + "directory").text = defecto
+    else:
+        for recurso in recursos:
+            directorio = recurso.find(ns + "directory")
+            if (
+                directorio is not None
+                and directorio.text
+                and not directorio.text.startswith("/")
+            ):
+                directorio.text = base + directorio.text
+
+
 def _preparar_un_modulo(
     copia: Path,
     pruebas: Path,
@@ -192,6 +251,7 @@ def _preparar_un_modulo(
     base: str = _BASE,
     objetivo: bool = True,
     version_java: str | None = None,
+    productor_test_jar: bool = False,
 ) -> None:
     """Crea POM, fuente de prueba y salidas reservadas en la copia, sin compilar.
 
@@ -222,11 +282,14 @@ def _preparar_un_modulo(
         preparado = copy.deepcopy(original)
         ns = f"{{{_NS}}}" if preparado.tag.startswith("{") else ""
         build = _hijo(preparado, ns + "build")
+        test_src = base + (
+            "src/test/java" if productor_test_jar and not objetivo else TESTS
+        )
         for nombre, valor in (
             ("directory", base + TARGET),
             ("outputDirectory", base + TARGET + "/classes"),
             ("testOutputDirectory", base + TARGET + "/test-classes"),
-            ("testSourceDirectory", base + TESTS),
+            ("testSourceDirectory", test_src),
         ):
             _hijo(build, ns + nombre).text = valor
         plugins = _hijo(build, ns + "plugins")
@@ -287,8 +350,8 @@ def _preparar_un_modulo(
                     ("reportsDirectory", "/out/junit-raw"),
                     ("testFailureIgnore", "false"),
                     ("failIfNoTests", "true" if objetivo else "false"),
-                    ("skip", "false"),
-                    ("skipTests", "false"),
+                    ("skip", "false" if objetivo else "true"),
+                    ("skipTests", "false" if objetivo else "true"),
                     ("forkCount", "1"),
                     ("argLine", ("@{qagentJacocoArgLine} " + opciones_jvm).strip()),
                 ):
