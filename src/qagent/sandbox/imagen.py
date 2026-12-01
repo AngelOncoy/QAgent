@@ -504,7 +504,8 @@ def etiqueta_para_dependencias(
         # No reutilizar derivadas anteriores que solo usaban go-offline/resolve.
         # #309: v9 añade junit-vintage-engine si el proyecto trae JUnit 4 y junta
         # las listas de JUnit de todos los módulos de un reactor.
-        huella.update(b"maven-reactor-terceros-v9\0")
+        # #303: v10 instala BOM internos y descriptores pom en orden topológico.
+        huella.update(b"maven-reactor-terceros-v10\0")
         huella.update(_RESOLVER_MAVEN.read_bytes())
     if prefijo == "browser-":
         # Invalida la primera receta de #186, que heredaba por error USER sandbox.
