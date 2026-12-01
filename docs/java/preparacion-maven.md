@@ -39,8 +39,10 @@ comprueba que el bytecode resultante tiene versión mayor 61 (Java 17).
 No se declara compatibilidad universal con proyectos Maven. Gradle,
 `systemPath`, fuentes fuera de `src/main/java`, extensiones Maven y opciones JVM
 adicionales requieren trabajo separado. Tampoco se preparan credenciales privadas.
-Un BOM interno o un artefacto interno con classifier/tipo distinto de jar requiere
-instalación adicional y se rechaza explícitamente.
+En dependencias internas fuera de `jar`, `test-jar` (`classifier=tests`), `pom`
+(incluidos BOM con `scope=import`) y `jar` con `classifier` de empaquetado JAR,
+los demás tipos/classifiers (`war`, `ear`, `ejb`, `sources`, `javadoc`, etc.) se
+rechazan de forma temprana y específica ([ADR-025](../decisiones/ADR-025-maven-multimodulo-bom-artefactos.md)).
 
 En `.mvn/maven.config` se admiten perfiles compactos `-P...` y propiedades de
 versión `revision`, `changelist`, `sha1`. Otras opciones se rechazan; no se ignoran.
@@ -149,3 +151,28 @@ python -m pytest tests/sandbox/test_issue262_perfiles_java_docker.py tests/sandb
 La segunda orden comprueba Humo, Estándar, Regresión, Profundo/PIT y Spring
 MockMvc con los bancos anteriores. Es una comprobación adicional de regresión;
 no sustituye los fixtures externos ni una comprobación visual de la aplicación.
+
+## BOM y artefactos internos adicionales (#303, ADR-025)
+
+La ampliación de [ADR-025](../decisiones/ADR-025-maven-multimodulo-bom-artefactos.md)
+habilita reactores Maven con:
+
+- **BOM internos** (`type=pom`, `scope=import` en `<dependencyManagement>`) y
+  dependencias internas `type=pom`, conservando las declaraciones originales e
+  instalando los descriptores `packaging=pom` necesarios en `/opt/qagent/m2` en
+  orden topológico antes de `mvn dependency:go-offline`.
+- **`test-jar` internos** (`type=test-jar` o `classifier=tests`) y
+  **artefactos JAR internos con `classifier`** de empaquetado: en la copia de
+  descarga se omiten sin alterar los POM originales ni eliminar dependencias
+  externas homónimas; durante la ejecución offline se empaquetan e instalan los
+  módulos previos en `/work/proyecto/.qagent-m2` (con
+  `-Dmaven.repo.local.tail=/opt/qagent/m2`), compilando únicamente `src/test/java`
+  del productor cuando un `test-jar` es requerido y manteniendo Surefire
+  desactivado (`skip=true`) en módulos distintos del seleccionado.
+
+Comprobaciones de #303 (unitarias y en Docker real):
+
+```powershell
+python -m pytest tests/lenguajes/test_issue303_maven_bom_artefactos.py -q
+python -m pytest tests/sandbox/test_issue303_maven_docker.py --docker -q -s
+```

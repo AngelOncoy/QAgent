@@ -18,7 +18,12 @@ from qagent.almacenamiento.disco import escribir_json_atomico, leer_json_objeto
 from qagent.lenguajes.base import ResultadoConstruccion
 from qagent.sandbox.cliente import obtener_cliente
 from qagent.sandbox.ejecucion import copiar_proyecto, ejecutar_en_sandbox
-from qagent.sandbox.maven import inspeccionar, separar_fuente
+from qagent.sandbox.maven import (
+    analizar_reactor_objetivo,
+    contexto_dependencias,
+    inspeccionar,
+    separar_fuente,
+)
 from qagent.sandbox.modelos import (
     ErrorConstruccionImagen,
     LimitesSandbox,
@@ -43,6 +48,19 @@ def comando_construccion(raiz: Path, modulos: list[str]) -> list[str]:
     seleccionados = sorted({separar_fuente(m)[0] or "." for m in modulos})
     if not seleccionados or any(m not in declarados for m in seleccionados):
         raise ValueError("La selección no pertenece a módulos Maven declarados.")
+    contexto = dict(proyecto.archivos)
+    opciones = raiz / ".mvn/maven.config"
+    if opciones.is_file():
+        contexto[".mvn/maven.config"] = opciones.read_bytes()
+    contexto_dependencias(contexto)
+    empaquetar_produccion = False
+    compilar_test_jar_produccion = False
+    for sel in seleccionados:
+        analisis = analizar_reactor_objetivo(contexto, sel)
+        if analisis.requiere_empaquetado_produccion:
+            empaquetar_produccion = True
+        if analisis.productores_test_jar_produccion:
+            compilar_test_jar_produccion = True
     reactor = any(d.modulos for d in proyecto.descriptores)
     return [
         "mvn",
@@ -54,10 +72,10 @@ def comando_construccion(raiz: Path, modulos: list[str]) -> list[str]:
         "/work/proyecto/pom.xml",
         *(["-pl", ",".join(seleccionados), "-am"] if reactor else []),
         "-DskipTests=true",
-        "-Dmaven.test.skip=true",
+        *([] if compilar_test_jar_produccion else ["-Dmaven.test.skip=true"]),
         "-DskipITs=true",
         "clean",
-        "compile",
+        "package" if empaquetar_produccion else "compile",
     ]
 
 
@@ -157,6 +175,7 @@ def clasificar_construccion(salida: ResultadoSandbox) -> ResultadoConstruccion:
             "pluginresolutionexception",
             "dependencyresolutionexception",
             "non-resolvable parent pom",
+            "non-resolvable import pom",
         )
     ):
         categoria, mensaje = (
@@ -197,6 +216,7 @@ def clasificar_construccion(salida: ResultadoSandbox) -> ResultadoConstruccion:
             "not available in the reactor",
             "could not find the selected project",
             "invalid plugin descriptor",
+            "cyclic reference",
         )
     ):
         categoria, mensaje = (
