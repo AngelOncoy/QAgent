@@ -11,6 +11,7 @@ import posixpath
 import re
 import shlex
 import xml.etree.ElementTree as ET
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit, urlunsplit
@@ -21,6 +22,11 @@ _MAX_POM = 1024 * 1024
 _MAX_ARCHIVOS = 1000
 _MAX_TOTAL = 16 * 1024 * 1024
 _PROPIEDAD = re.compile(r"\$\{([^}]+)\}")
+TIPOS_INTERNOS_ADMITIDOS = frozenset({"jar", "test-jar", "pom"})
+CLASSIFIERS_NO_ADMITIDOS = frozenset(
+    {"sources", "javadoc", "test-sources", "test-javadoc"}
+)
+_CLASSIFIER_VALIDO = re.compile(r"^[A-Za-z0-9_.-]+$")
 
 
 def separar_fuente(modulo: str) -> tuple[str, str]:
@@ -71,6 +77,29 @@ class ProyectoMaven:
 
     archivos: dict[str, bytes]
     descriptores: tuple[DescriptorMaven, ...]
+
+
+@dataclass(frozen=True)
+class DependenciaInterna:
+    """Dependencia resuelta hacia otro módulo del mismo proyecto Maven."""
+
+    origen: str
+    destino: str
+    tipo: str
+    classifier: str
+    scope: str
+
+
+@dataclass(frozen=True)
+class AnalisisReactor:
+    """Plan estático de BOM, artefactos internos y orden de preparación."""
+
+    orden_pom: tuple[str, ...]
+    modulos_previos: tuple[str, ...]
+    productores_test_jar: frozenset[str]
+    productores_test_jar_produccion: frozenset[str]
+    requiere_empaquetado_previo: bool
+    requiere_empaquetado_produccion: bool
 
 
 def _fallo(texto: str) -> ErrorConstruccionImagen:
@@ -368,50 +397,169 @@ def comprobar_preparacion(raiz: Path) -> dict[str, object]:
         return {"compatible": False, "mensaje": str(error), "descriptores": []}
 
 
-def contexto_dependencias(archivos: dict[str, bytes]) -> dict[str, bytes]:
-    """Omite dependencias entre módulos solo en la copia para descargar terceros.
+def _validar_dependencia_interna(
+    grupo: str,
+    artefacto: str,
+    version: str,
+    tipo: str,
+    classifier: str,
+    scope: str,
+    *,
+    destino: str,
+    empaquetado_destino: str,
+    en_gestion: bool,
+) -> None:
+    """Valida coordenadas, packaging, tipo y classifier de una dependencia interna (ADR-025)."""
+    coord = f"{grupo}:{artefacto}:{version}"
+    if en_gestion and scope == "import":
+        if tipo != "pom" or classifier:
+            raise _fallo(
+                f"la importación de BOM interno {coord} requiere type=pom y no admite classifier."
+            )
+        if empaquetado_destino != "pom":
+            raise _fallo(
+                f"el BOM interno {coord} apunta a '{destino}' con packaging '{empaquetado_destino}'; se requiere packaging 'pom'."
+            )
+        return
+    if not en_gestion and scope == "import":
+        raise _fallo(
+            f"scope=import para {coord} solo está admitido dentro de dependencyManagement."
+        )
+    if tipo not in TIPOS_INTERNOS_ADMITIDOS:
+        raise _fallo(
+            f"la dependencia interna {coord} usa el tipo '{tipo}', que no está admitido por el sandbox Maven."
+        )
+    if tipo == "pom":
+        if classifier:
+            raise _fallo(
+                f"la dependencia interna {coord} de tipo pom no admite classifier '{classifier}'."
+            )
+        if empaquetado_destino != "pom":
+            raise _fallo(
+                f"la dependencia interna {coord} exige tipo pom, pero '{destino}' declara packaging '{empaquetado_destino}'."
+            )
+        return
+    if tipo == "test-jar":
+        if classifier and classifier != "tests":
+            raise _fallo(
+                f"la dependencia interna {coord} de tipo test-jar no admite classifier '{classifier}'."
+            )
+        if empaquetado_destino == "pom":
+            raise _fallo(
+                f"la dependencia interna {coord} de tipo test-jar no puede apuntar a '{destino}' con packaging 'pom'."
+            )
+        return
+    # tipo == "jar"
+    if empaquetado_destino == "pom":
+        raise _fallo(
+            f"la dependencia interna {coord} apunta a '{destino}' con packaging 'pom' pero sin <type>pom</type>."
+        )
+    if classifier and (
+        classifier in CLASSIFIERS_NO_ADMITIDOS
+        or not _CLASSIFIER_VALIDO.fullmatch(classifier)
+    ):
+        raise _fallo(
+            f"la dependencia interna {coord} usa el classifier '{classifier}', que no está admitido por el sandbox Maven."
+        )
 
-    Un artefacto del reactor todavía no existe en un repositorio remoto. Sus
-    dependencias externas sí se recorren desde su propio POM. El ejecutor conserva
-    las dependencias internas originales y las compila dentro del reactor offline.
-    La huella se calcula con los bytes originales, antes de esta transformación.
+
+def contexto_dependencias(archivos: Mapping[str, bytes]) -> dict[str, bytes]:
+    """Omite artefactos internos construibles solo en la copia para descargar terceros.
+
+    Los BOM internos (`type=pom`, `scope=import`) y las dependencias internas `type=pom`
+    se conservan porque se instalan en `/opt/qagent/m2` en orden topológico antes de
+    `go-offline`. Nunca se eliminan entradas de `<dependencyManagement>` ni se modifican
+    los POM originales del proyecto.
     """
     arboles = {
         n: ET.fromstring(c) for n, c in archivos.items() if n.endswith("pom.xml")
     }
-    modelos = _modelos_contexto(arboles, archivos)
-    identidades = {
-        tuple(
-            props.get("project." + c, "") for c in ("groupId", "artifactId", "version")
-        )
-        for props, _ in modelos.values()
-    }
+    analisis = _analizar_modelos(arboles, archivos)
+    identidades = analisis["identidades"]
+    empaquetados = analisis["empaquetados"]
+    props_por_ruta = analisis["props"]
+    gestionadas_por_ruta = analisis["gestionadas"]
+    grupos_internos = analisis["grupos_internos"]
+    padres_remotos = analisis["padres_remotos"]
+
     resultado = dict(archivos)
     for nombre, original in arboles.items():
         pom = copy.deepcopy(original)
-        props, gestionadas = modelos[nombre]
+        props = props_por_ruta[nombre]
+        gestionadas = gestionadas_por_ruta[nombre]
+        remoto = padres_remotos[nombre]
         cambiado = False
-        for dependencias in pom.findall(".//{*}dependencies"):
+
+        for gestion in (
+            *pom.findall("{*}dependencyManagement/{*}dependencies"),
+            *pom.findall(
+                "{*}profiles/{*}profile/{*}dependencyManagement/{*}dependencies"
+            ),
+        ):
+            for d in list(gestion):
+                grupo = _resolver(_texto(d, "{*}groupId") or "", props)
+                artefacto = _resolver(_texto(d, "{*}artifactId") or "", props)
+                tipo = _resolver(_texto(d, "{*}type") or "", props) or "jar"
+                classifier = _resolver(_texto(d, "{*}classifier") or "", props)
+                scope = _resolver(_texto(d, "{*}scope") or "", props) or ""
+                version = _resolver(_texto(d, "{*}version") or "", props)
+                destino = identidades.get((grupo, artefacto, version))
+                if destino is None:
+                    continue
+                _validar_dependencia_interna(
+                    grupo,
+                    artefacto,
+                    version,
+                    tipo,
+                    classifier,
+                    scope,
+                    destino=destino,
+                    empaquetado_destino=empaquetados[destino],
+                    en_gestion=True,
+                )
+
+        for dependencias in (
+            *pom.findall("{*}dependencies"),
+            *pom.findall("{*}profiles/{*}profile/{*}dependencies"),
+        ):
             for d in list(dependencias):
                 grupo = _resolver(_texto(d, "{*}groupId") or "", props)
                 artefacto = _resolver(_texto(d, "{*}artifactId") or "", props)
-                version = _resolver(
-                    _texto(d, "{*}version") or gestionadas.get((grupo, artefacto), ""),
-                    props,
+                tipo = _resolver(_texto(d, "{*}type") or "", props) or "jar"
+                classifier = _resolver(_texto(d, "{*}classifier") or "", props)
+                v_gest, scope_gest = gestionadas.get(
+                    (grupo, artefacto, tipo, classifier), ("", "")
                 )
-                if (grupo, artefacto, version) not in identidades:
+                version = _resolver(_texto(d, "{*}version") or v_gest, props)
+                scope = (
+                    _resolver(_texto(d, "{*}scope") or scope_gest, props) or "compile"
+                )
+                destino = identidades.get((grupo, artefacto, version))
+                if destino is None:
+                    if (
+                        (grupo, artefacto) in grupos_internos
+                        and not remoto
+                        and (not version or "${" in version)
+                    ):
+                        raise _fallo(
+                            f"la dependencia interna {grupo}:{artefacto} en {nombre} no tiene versión resuelta ('{version}')."
+                        )
                     continue
-                if _texto(d, "{*}type") == "pom" and _texto(d, "{*}scope") == "import":
-                    raise _fallo(
-                        "un BOM interno requiere instalación previa; esta configuración aún no está admitida."
-                    )
-                if (
-                    _texto(d, "{*}classifier")
-                    or (_texto(d, "{*}type") or "jar") != "jar"
-                ):
-                    raise _fallo(
-                        "una dependencia interna con classifier o tipo distinto de jar requiere artefactos adicionales aún no admitidos."
-                    )
+                _validar_dependencia_interna(
+                    grupo,
+                    artefacto,
+                    version,
+                    tipo,
+                    classifier,
+                    scope,
+                    destino=destino,
+                    empaquetado_destino=empaquetados[destino],
+                    en_gestion=False,
+                )
+                if tipo == "pom":
+                    # Se instala en orden topológico antes de go-offline; se conserva
+                    # para que Maven resuelva sus dependencias externas transitivas.
+                    continue
                 dependencias.remove(d)
                 cambiado = True
         if cambiado:
@@ -424,14 +572,94 @@ def contexto_dependencias(archivos: dict[str, bytes]) -> dict[str, bytes]:
     return resultado
 
 
-def _modelos_contexto(
-    arboles: dict[str, ET.Element], archivos: dict[str, bytes]
-) -> dict[str, tuple[dict[str, str], dict[tuple[str, str], str]]]:
-    """Resuelve coordenadas locales acotadas; Maven resuelve el modelo completo en Docker.
+def orden_instalacion_pom(archivos: Mapping[str, bytes]) -> tuple[str, ...]:
+    """Devuelve en orden topológico los POM (`packaging=pom`) a instalar en Image Build."""
+    arboles = {
+        n: ET.fromstring(c) for n, c in archivos.items() if n.endswith("pom.xml")
+    }
+    return _analizar_modelos(arboles, archivos)["orden_pom"]
 
-    Solo permite omitir un artefacto si coinciden grupo, nombre y versión. No
-    confunde otra versión publicada con el módulo que se compilará localmente.
-    """
+
+def analizar_reactor_objetivo(
+    archivos: Mapping[str, bytes], carpeta: str = "."
+) -> AnalisisReactor:
+    """Calcula dependencias previas, productores de test-jar y requisitos de empaquetado."""
+    arboles = {
+        n: ET.fromstring(c) for n, c in archivos.items() if n.endswith("pom.xml")
+    }
+    analisis = _analizar_modelos(arboles, archivos)
+    normal = carpeta.strip("/") or "."
+    ruta_objetivo = "pom.xml" if normal == "." else f"{normal}/pom.xml"
+    if ruta_objetivo not in arboles:
+        raise _fallo(
+            f"el módulo seleccionado '{normal}' no pertenece al reactor Maven."
+        )
+
+    padres_locales = analisis["padres_locales"]
+    deps_directas = analisis["deps_internas"]
+
+    def deps_efectivas(ruta: str) -> list[DependenciaInterna]:
+        acumulado: list[DependenciaInterna] = []
+        padre = padres_locales.get(ruta)
+        if padre is not None:
+            acumulado.extend(deps_efectivas(padre))
+        acumulado.extend(deps_directas.get(ruta, ()))
+        return acumulado
+
+    visitando: set[str] = set()
+    visitados: set[str] = set()
+    previos: list[str] = []
+    productores_test_jar: set[str] = set()
+    productores_test_jar_prod: set[str] = set()
+    requiere_empaquetado_previo = False
+    requiere_empaquetado_prod = False
+
+    def recorrer(ruta: str, *, es_objetivo: bool) -> None:
+        nonlocal requiere_empaquetado_previo, requiere_empaquetado_prod
+        if ruta in visitando:
+            raise _fallo("se detectó un ciclo entre dependencias internas Maven.")
+        if ruta in visitados:
+            return
+        visitando.add(ruta)
+        for dep in deps_efectivas(ruta):
+            carpeta_dest = posixpath.dirname(dep.destino) or "."
+            es_test_jar = dep.tipo == "test-jar" or (
+                dep.tipo == "jar" and dep.classifier == "tests"
+            )
+            es_produccion = dep.scope != "test"
+            if es_test_jar:
+                productores_test_jar.add(carpeta_dest)
+                requiere_empaquetado_previo = True
+                if es_produccion:
+                    productores_test_jar_prod.add(carpeta_dest)
+                    requiere_empaquetado_prod = True
+            elif dep.classifier:
+                requiere_empaquetado_previo = True
+                if es_produccion:
+                    requiere_empaquetado_prod = True
+            recorrer(dep.destino, es_objetivo=False)
+        visitando.remove(ruta)
+        visitados.add(ruta)
+        if not es_objetivo:
+            carpeta_ruta = posixpath.dirname(ruta) or "."
+            if carpeta_ruta not in previos:
+                previos.append(carpeta_ruta)
+
+    recorrer(ruta_objetivo, es_objetivo=True)
+    return AnalisisReactor(
+        orden_pom=analisis["orden_pom"],
+        modulos_previos=tuple(previos),
+        productores_test_jar=frozenset(productores_test_jar),
+        productores_test_jar_produccion=frozenset(productores_test_jar_prod),
+        requiere_empaquetado_previo=requiere_empaquetado_previo,
+        requiere_empaquetado_produccion=requiere_empaquetado_prod,
+    )
+
+
+def _analizar_modelos(
+    arboles: dict[str, ET.Element], archivos: Mapping[str, bytes]
+) -> dict[str, object]:
+    """Resuelve coordenadas, herencia, BOMs internos y dependencias internas."""
     opciones = shlex.split(
         archivos.get(".mvn/maven.config", b"").decode("utf-8-sig"), comments=True
     )
@@ -443,19 +671,24 @@ def _modelos_contexto(
         for p in o[2:].split(",")
         if not p.startswith(("!", "-"))
     }
-    modelos: dict[str, tuple[dict[str, str], dict[tuple[str, str], str]]] = {}
+    props_por_ruta: dict[str, dict[str, str]] = {}
+    activos_por_ruta: dict[str, list[ET.Element]] = {}
+    padres_locales: dict[str, str | None] = {}
+    padres_remotos: dict[str, bool] = {}
+    empaquetados: dict[str, str] = {}
     visitando: set[str] = set()
 
-    def resolver(nombre: str) -> tuple[dict[str, str], dict[tuple[str, str], str]]:
-        if nombre in modelos:
-            return modelos[nombre]
+    def resolver_base(nombre: str) -> dict[str, str]:
+        if nombre in props_por_ruta:
+            return props_por_ruta[nombre]
         if nombre in visitando or len(visitando) >= 100:
             raise _fallo("ciclo o profundidad excesiva entre padres Maven.")
         visitando.add(nombre)
         pom = arboles[nombre]
         padre = pom.find("{*}parent")
         props: dict[str, str] = {}
-        gestionadas: dict[tuple[str, str], str] = {}
+        padre_local: str | None = None
+        tiene_remoto = False
         if padre is not None:
             referencia = padre.find("{*}relativePath")
             relativa = (
@@ -467,9 +700,11 @@ def _modelos_contexto(
             if ruta not in arboles and ruta + "/pom.xml" in arboles:
                 ruta += "/pom.xml"
             if ruta in arboles and relativa:
-                heredadas, versiones = resolver(ruta)
-                props.update(heredadas)
-                gestionadas.update(versiones)
+                props.update(resolver_base(ruta))
+                padre_local = ruta
+                tiene_remoto = padres_remotos[ruta]
+            else:
+                tiene_remoto = True
             for campo in ("groupId", "artifactId", "version"):
                 props["project.parent." + campo] = _texto(padre, "{*}" + campo) or ""
         nodo = pom.find("{*}properties")
@@ -492,6 +727,55 @@ def _modelos_contexto(
             )
             props["project." + campo] = _resolver(valor, props)
             props["pom." + campo] = props["project." + campo]
+        empaquetado = _resolver(_texto(pom, "{*}packaging") or "jar", props)
+        empaquetados[nombre] = empaquetado
+        if padre_local is not None and empaquetados[padre_local] != "pom":
+            raise _fallo(
+                f"el padre local '{padre_local}' debe declarar packaging 'pom'."
+            )
+        padres_locales[nombre] = padre_local
+        padres_remotos[nombre] = tiene_remoto
+        activos_por_ruta[nombre] = activos
+        props_por_ruta[nombre] = props
+        visitando.remove(nombre)
+        return props
+
+    for nombre in arboles:
+        resolver_base(nombre)
+
+    identidades: dict[tuple[str, str, str], str] = {}
+    grupos_internos: set[tuple[str, str]] = set()
+    for nombre, props in props_por_ruta.items():
+        coord = tuple(
+            props.get("project." + c, "") for c in ("groupId", "artifactId", "version")
+        )
+        if all(coord) and not any("${" in x for x in coord):
+            if coord in identidades:
+                raise _fallo(
+                    f"coordenadas Maven internas duplicadas: {':'.join(coord)}."
+                )
+            identidades[coord] = nombre
+            grupos_internos.add((coord[0], coord[1]))
+
+    gestionadas_por_ruta: dict[
+        str, dict[tuple[str, str, str, str], tuple[str, str]]
+    ] = {}
+    boms_por_ruta: dict[str, list[str]] = {n: [] for n in arboles}
+    visitando_bom: set[str] = set()
+    hay_bom_o_pom = False
+
+    def resolver_gestionadas(
+        nombre: str,
+    ) -> dict[tuple[str, str, str, str], tuple[str, str]]:
+        nonlocal hay_bom_o_pom
+        if nombre in gestionadas_por_ruta:
+            return gestionadas_por_ruta[nombre]
+        if nombre in visitando_bom or len(visitando_bom) >= 100:
+            raise _fallo("se detectó un ciclo entre padres o BOM Maven internos.")
+        visitando_bom.add(nombre)
+        pom = arboles[nombre]
+        props = props_por_ruta[nombre]
+        activos = activos_por_ruta[nombre]
         declaraciones = [
             d
             for fuente in (pom, *activos)
@@ -499,19 +783,158 @@ def _modelos_contexto(
                 "{*}dependencyManagement/{*}dependencies/{*}dependency"
             )
         ]
-        for dependencia in declaraciones:
-            grupo = _resolver(_texto(dependencia, "{*}groupId") or "", props)
-            artefacto = _resolver(_texto(dependencia, "{*}artifactId") or "", props)
-            gestionadas[grupo, artefacto] = _resolver(
-                _texto(dependencia, "{*}version") or "", props
+        gestionadas: dict[tuple[str, str, str, str], tuple[str, str]] = {}
+        imports: list[tuple[str, str, str, str, str, str]] = []
+        for dep in declaraciones:
+            grupo = _resolver(_texto(dep, "{*}groupId") or "", props)
+            artefacto = _resolver(_texto(dep, "{*}artifactId") or "", props)
+            tipo = _resolver(_texto(dep, "{*}type") or "", props) or "jar"
+            classifier = _resolver(_texto(dep, "{*}classifier") or "", props)
+            scope = _resolver(_texto(dep, "{*}scope") or "", props) or ""
+            version = _resolver(_texto(dep, "{*}version") or "", props)
+            if scope == "import":
+                imports.append((grupo, artefacto, version, tipo, classifier, scope))
+                continue
+            destino = identidades.get((grupo, artefacto, version))
+            if destino is not None:
+                _validar_dependencia_interna(
+                    grupo,
+                    artefacto,
+                    version,
+                    tipo,
+                    classifier,
+                    scope,
+                    destino=destino,
+                    empaquetado_destino=empaquetados[destino],
+                    en_gestion=True,
+                )
+            gestionadas[grupo, artefacto, tipo, classifier] = (version, scope)
+
+        for grupo, artefacto, version, tipo, classifier, scope in imports:
+            destino = identidades.get((grupo, artefacto, version))
+            if destino is None:
+                if (
+                    (grupo, artefacto) in grupos_internos
+                    and not padres_remotos[nombre]
+                    and (not version or "${" in version)
+                ):
+                    raise _fallo(
+                        f"el BOM interno {grupo}:{artefacto} en {nombre} tiene una versión sin resolver '{version}'."
+                    )
+                continue
+            _validar_dependencia_interna(
+                grupo,
+                artefacto,
+                version,
+                tipo,
+                classifier,
+                scope,
+                destino=destino,
+                empaquetado_destino=empaquetados[destino],
+                en_gestion=True,
             )
-        modelos[nombre] = (props, gestionadas)
-        visitando.remove(nombre)
-        return modelos[nombre]
+            hay_bom_o_pom = True
+            boms_por_ruta[nombre].append(destino)
+            bom_gest = resolver_gestionadas(destino)
+            for clave, valor in bom_gest.items():
+                gestionadas.setdefault(clave, valor)
+
+        padre_local = padres_locales[nombre]
+        if padre_local is not None:
+            for clave, valor in resolver_gestionadas(padre_local).items():
+                gestionadas.setdefault(clave, valor)
+
+        gestionadas_por_ruta[nombre] = gestionadas
+        visitando_bom.remove(nombre)
+        return gestionadas
 
     for nombre in arboles:
-        resolver(nombre)
-    return modelos
+        resolver_gestionadas(nombre)
+
+    deps_internas: dict[str, list[DependenciaInterna]] = {n: [] for n in arboles}
+    deps_pom: dict[str, list[str]] = {n: [] for n in arboles}
+    for nombre, pom in arboles.items():
+        props = props_por_ruta[nombre]
+        gestionadas = gestionadas_por_ruta[nombre]
+        for fuente in (pom, *activos_por_ruta[nombre]):
+            for d in fuente.findall("{*}dependencies/{*}dependency"):
+                grupo = _resolver(_texto(d, "{*}groupId") or "", props)
+                artefacto = _resolver(_texto(d, "{*}artifactId") or "", props)
+                tipo = _resolver(_texto(d, "{*}type") or "", props) or "jar"
+                classifier = _resolver(_texto(d, "{*}classifier") or "", props)
+                v_gest, scope_gest = gestionadas.get(
+                    (grupo, artefacto, tipo, classifier), ("", "")
+                )
+                version = _resolver(_texto(d, "{*}version") or v_gest, props)
+                scope = (
+                    _resolver(_texto(d, "{*}scope") or scope_gest, props) or "compile"
+                )
+                destino = identidades.get((grupo, artefacto, version))
+                if destino is None:
+                    if (
+                        (grupo, artefacto) in grupos_internos
+                        and not padres_remotos[nombre]
+                        and (not version or "${" in version)
+                    ):
+                        raise _fallo(
+                            f"la dependencia interna {grupo}:{artefacto} en {nombre} no tiene versión resuelta ('{version}')."
+                        )
+                    continue
+                _validar_dependencia_interna(
+                    grupo,
+                    artefacto,
+                    version,
+                    tipo,
+                    classifier,
+                    scope,
+                    destino=destino,
+                    empaquetado_destino=empaquetados[destino],
+                    en_gestion=False,
+                )
+                deps_internas[nombre].append(
+                    DependenciaInterna(nombre, destino, tipo, classifier, scope)
+                )
+                if tipo == "pom":
+                    hay_bom_o_pom = True
+                    deps_pom[nombre].append(destino)
+
+    orden_pom: list[str] = []
+    if hay_bom_o_pom:
+        visitando_pom: set[str] = set()
+        visitados_pom: set[str] = set()
+
+        def visitar_pom(ruta: str) -> None:
+            if ruta in visitando_pom:
+                raise _fallo("se detectó un ciclo entre padres o BOM Maven internos.")
+            if ruta in visitados_pom or empaquetados[ruta] != "pom":
+                return
+            visitando_pom.add(ruta)
+            padre = padres_locales.get(ruta)
+            if padre is not None:
+                visitar_pom(padre)
+            for bom in boms_por_ruta.get(ruta, ()):
+                visitar_pom(bom)
+            for dep_pom in deps_pom.get(ruta, ()):
+                visitar_pom(dep_pom)
+            visitando_pom.remove(ruta)
+            visitados_pom.add(ruta)
+            orden_pom.append(ruta)
+
+        for nombre in arboles:
+            if empaquetados[nombre] == "pom":
+                visitar_pom(nombre)
+
+    return {
+        "identidades": identidades,
+        "grupos_internos": grupos_internos,
+        "empaquetados": empaquetados,
+        "props": props_por_ruta,
+        "padres_locales": padres_locales,
+        "padres_remotos": padres_remotos,
+        "gestionadas": gestionadas_por_ruta,
+        "deps_internas": {k: tuple(v) for k, v in deps_internas.items()},
+        "orden_pom": tuple(orden_pom),
+    }
 
 
 def _sanear(texto: str) -> str:
