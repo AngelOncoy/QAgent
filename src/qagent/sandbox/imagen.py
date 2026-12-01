@@ -21,6 +21,7 @@ import hashlib
 import json
 import logging
 import re
+import shlex
 import shutil
 import tempfile
 from collections.abc import Callable, Iterable, Mapping
@@ -208,12 +209,18 @@ def _dockerfile_maven(base: str, archivos: Mapping[str, bytes]) -> str:
         "COPY " + json.dumps([nombre, f"{_CARPETA_DEPENDENCIAS}/{nombre}"]) + "\n"
         for nombre in archivos
     )
+    instalacion_pom = "".join(
+        f"    && MAVEN_OPTS= mvn -f {shlex.quote(ruta)} -N -DskipTests=true -Dmaven.test.skip=true -DskipITs=true install \\\n"
+        for ruta in maven.orden_instalacion_pom(archivos)
+    )
     return (
         f"FROM {base}\n"
         "USER root\n"
         f"{copias}"
         "COPY .qagent-resolver/ResolverRecursosMaven.java /tmp/qagent-resolver/ResolverRecursosMaven.java\n"
-        f"RUN cd {_CARPETA_DEPENDENCIAS} && MAVEN_OPTS= mvn dependency:go-offline dependency:resolve \\\n"
+        f"RUN cd {_CARPETA_DEPENDENCIAS} \\\n"
+        f"{instalacion_pom}"
+        "    && MAVEN_OPTS= mvn dependency:go-offline dependency:resolve \\\n"
         "    && MAVEN_OPTS= mvn org.apache.maven.plugins:maven-help-plugin:3.5.1:effective-pom -Doutput=/tmp/qagent-effective.xml \\\n"
         "    && java /tmp/qagent-resolver/ResolverRecursosMaven.java /tmp/qagent-effective.xml \\\n"
         "    && MAVEN_OPTS= mvn dependency:list -DincludeGroupIds=org.junit.platform \\\n"
