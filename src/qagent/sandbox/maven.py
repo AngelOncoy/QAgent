@@ -352,6 +352,9 @@ def comprobar_preparacion(raiz: Path) -> dict[str, object]:
             contexto[".mvn/maven.config"] = opciones.read_bytes()
         contexto_dependencias(contexto)
         for descriptor in proyecto.descriptores:
+            carpeta = posixpath.dirname(descriptor.ruta) or "."
+            analizar_reactor_objetivo(contexto, carpeta)
+        for descriptor in proyecto.descriptores:
             if descriptor.java and re.fullmatch(r"(?:1\.)?[0-9]+", descriptor.java):
                 version = int(descriptor.java.removeprefix("1."))
                 if version > 25 or version < 8:

@@ -175,6 +175,7 @@ def clasificar_construccion(salida: ResultadoSandbox) -> ResultadoConstruccion:
             "pluginresolutionexception",
             "dependencyresolutionexception",
             "non-resolvable parent pom",
+            "non-resolvable import pom",
         )
     ):
         categoria, mensaje = (
@@ -215,6 +216,7 @@ def clasificar_construccion(salida: ResultadoSandbox) -> ResultadoConstruccion:
             "not available in the reactor",
             "could not find the selected project",
             "invalid plugin descriptor",
+            "cyclic reference",
         )
     ):
         categoria, mensaje = (
