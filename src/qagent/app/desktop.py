@@ -526,7 +526,10 @@ class DesktopAPI:
             comparacion = cargar_vista_comparacion(
                 ruta, results["run_id"], results.get("perfil")
             )
-            return {"ok": True, **vista_ejecucion(results, comparacion)}
+            from qagent.storage.vista_planificacion import leer_planificacion
+
+            planificacion = leer_planificacion(ruta, results["run_id"])
+            return {"ok": True, **vista_ejecucion(results, comparacion, planificacion)}
         except ResultadosNoDisponibles as error:
             return {"ok": False, "motivo": str(error)}
 
