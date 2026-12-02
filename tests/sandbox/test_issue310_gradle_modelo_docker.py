@@ -62,7 +62,7 @@ def test_modelo_multimodulo_real(cliente_docker, tmp_path, dsl):
         ),
         ("sourceSets.create('integrationTest')", "modelo_no_disponible"),
         (
-            "repositories { maven { url = uri('https://example.test/maven'); credentials { username = 'control'; password = 'NO_ES_UN_SECRETO_REAL' } } }",
+            "repositories { maven { url = uri('https://example.test/maven'); credentials { username = 'control'; password = 'fixture' } } }",
             "modelo_no_disponible",
         ),
     ],
