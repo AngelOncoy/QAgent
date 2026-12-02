@@ -120,3 +120,49 @@ def test_motivo_evidencia() -> None:
     assert "al menos una fuente" in motivo_evidencia([], permitidas)
     assert "al menos una fuente" in motivo_evidencia(None, permitidas)
     assert "no se entregaron" in motivo_evidencia(["llamador:x.py::g"], permitidas)
+
+
+def _relleno(tmp_path: Path, cantidad: int = 20) -> None:
+    """Tests ajenos que ordenan antes que el de la función (orden alfabético)."""
+    carpeta = tmp_path / "tests" / "aaa"
+    carpeta.mkdir(parents=True)
+    for i in range(cantidad):
+        (carpeta / f"test_relleno_{i:02d}.py").write_text(
+            "def test_x():\n    assert 1 == 1\n", encoding="utf-8"
+        )
+
+
+def test_el_tope_de_archivos_no_oculta_el_test_del_modulo(
+    tmp_path: Path, monkeypatch
+) -> None:
+    # Mismo problema que en Java (TheAlgorithms): el test de la función quedaba más
+    # allá del tope alfabético y la inferencia no lo recibía.
+    monkeypatch.setattr("qagent.analysis.inferencia.MAX_ARCHIVOS_DE_PRUEBA", 5)
+    proyecto = _proyecto(tmp_path)
+    _relleno(proyecto)
+    carpeta = proyecto / "tests" / "zz"
+    carpeta.mkdir()
+    (proyecto / "tests" / "test_calc.py").rename(carpeta / "test_calc.py")
+    (carpeta / "calc_test.py").write_text(
+        "def test_sin_mencion():\n    assert 2 == 2\n", encoding="utf-8"
+    )
+
+    contexto = ProveedorInferencia(proyecto, MODULOS).contexto("calc.py", "producto")
+
+    # Solo cuentan los tests homónimos que mencionan la función.
+    assert [ref for ref, _ in contexto.tests] == [
+        "tests/zz/test_calc.py::test_producto"
+    ]
+
+
+def test_el_test_homonimo_de_otro_modulo_no_cuenta(tmp_path: Path, monkeypatch) -> None:
+    monkeypatch.setattr("qagent.analysis.inferencia.MAX_ARCHIVOS_DE_PRUEBA", 5)
+    proyecto = _proyecto(tmp_path)
+    _relleno(proyecto)
+    carpeta = proyecto / "tests" / "zz"
+    carpeta.mkdir()
+    (proyecto / "tests" / "test_calc.py").rename(carpeta / "test_uso.py")
+
+    contexto = ProveedorInferencia(proyecto, MODULOS).contexto("calc.py", "producto")
+
+    assert contexto.tests == ()
