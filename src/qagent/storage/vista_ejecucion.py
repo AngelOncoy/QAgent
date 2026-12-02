@@ -115,9 +115,18 @@ def estado_de(objetivo: dict[str, Any]) -> str:
 
 
 def vista_ejecucion(
-    results: dict[str, Any], comparacion: dict[str, Any] | None = None
+    results: dict[str, Any],
+    comparacion: dict[str, Any] | None = None,
+    planificacion: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Indicadores, filtros y pruebas agrupadas por módulo, desde un results.json."""
+    """Indicadores, filtros y pruebas agrupadas por módulo, desde un results.json.
+
+    Con `planificacion` (planificacion.json, #322), cada omitido lleva además su
+    `observacion`: por qué terminó así, en palabras simples.
+    """
+    from qagent.storage.vista_planificacion import explicar, por_objetivo, resumen_topes
+
+    trazas = por_objetivo(planificacion)
     objetivos = results["objetivos"]
     resumen = results["resumen"]
     metas = resumen.get("metas")
@@ -168,6 +177,10 @@ def vista_ejecucion(
         {**o, **identidad_de({"funcion": o["objetivo"], "tipo": o["tipo"]})}
         for o in omitidos_con_lenguaje(omitidos_crudos)
     ]
+    for omitido in omitidos:
+        observacion = explicar(trazas.get((omitido.get("modulo"), omitido["objetivo"])))
+        if observacion:
+            omitido["observacion"] = observacion
 
     return {
         "total_seleccionados": total_seleccionados,
@@ -179,6 +192,8 @@ def vista_ejecucion(
         # EP-11: archivos JS o TS que esta corrida no prueba (aviso, sin conteos).
         "fuera_de_la_corrida": list(results.get("fuera_de_la_corrida") or []),
         "total_omitidos": total_omitidos,
+        # #322: funciones con evidencia incompleta por un tope, en una frase.
+        "aviso_topes_inferencia": resumen_topes(planificacion),
         "tipo_terminacion": tipo_terminacion,
         "es_parcial": es_parcial,
         "run_id": results["run_id"],

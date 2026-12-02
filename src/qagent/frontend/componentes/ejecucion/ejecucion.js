@@ -143,6 +143,7 @@ function elementosOmitidos(v){
     nombre: o.identificador || o.objetivo, endpoint: o.tipo === 'endpoint',
     lenguaje: o.lenguaje || null,
     bandeja: 'omitida', critica: false, omitido: true, explicacion: o.motivo || null,
+    observacion: o.observacion || null,
     sinDocstring: o.tipo === 'funcion' && docstringDeObjetivo(o.modulo, o.objetivo) === false,
   }));
 }
@@ -498,6 +499,20 @@ function explicacionSimple(s){
   return `<dl class="bnj-simple">${fila('Qué se esperaba', s.que_se_esperaba)}${fila('Qué pasó', s.que_paso)}${fila('Qué hacer', s.que_hacer)}</dl>${ia}`;
 }
 
+// issue 322: por qué el Planner dejó fuera este objetivo, con lo que guardó la corrida.
+function porQueOmitido(o){
+  if (!o) return '';
+  const puntos = (o.puntos || []).map(p => `<li>${escHtml(p)}</li>`).join('');
+  const descartes = (o.descartes || []).map(d => `<li>${d.caso ? `<code>${escHtml(d.caso)}</code>: ` : ''}${escHtml(d.motivo)}${d.detalle ? `<span class="np-meta"> — ${escHtml(d.detalle)}</span>` : ''}</li>`).join('');
+  const avisos = (o.avisos || []).map(a => `<li>${escHtml(a)}</li>`).join('');
+  const evidencia = (o.evidencia || []).map(x => `<li><code>${escHtml(x)}</code></li>`).join('');
+  return `<div class="bnj-bloque bnj-por-que"><span class="bnj-caja-etq">¿Por qué?</span>
+    ${puntos ? `<ul>${puntos}</ul>` : ''}
+    ${descartes ? `<details class="np-detalle"><summary>Ver casos descartados</summary><ul>${descartes}</ul></details>` : ''}
+    ${avisos ? `<details class="np-detalle"><summary>Ver avisos del Planner</summary><ul>${avisos}</ul></details>` : ''}
+    ${evidencia ? `<details class="np-detalle"><summary>Ver la evidencia que recibió</summary><ul>${evidencia}</ul></details>` : ''}</div>`;
+}
+
 // Panel derecho: la evidencia del elemento elegido.
 function renderDetalleBandeja(e){
   if (!e) { $('bnjDetalle').innerHTML = '<p class="np-texto">Elige una función o un endpoint para ver su evidencia.</p>'; return; }
@@ -517,6 +532,7 @@ function renderDetalleBandeja(e){
       <p class="np-meta">Sin docstring: QAgent infirió lo esperado leyendo el código y su uso, sin ejecutarlo. ${e.bandeja === 'bug' ? 'Un fallo aquí es un hallazgo a revisar (el código se comporta distinto de lo inferido), no un bug confirmado.' : 'Verifica que la función siga haciendo lo mismo, no que sea correcta.'}</p>
       ${e.evidenciaInferida.length ? `<details class="np-detalle"><summary>Ver en qué se basó</summary><ul>${e.evidenciaInferida.map(x => `<li><code>${escHtml(x)}</code></li>`).join('')}</ul></details>` : ''}</div>` : ''}
     ${explicacion ? `<p class="bnj-explicacion">${escHtml(explicacion)}</p>` : ''}
+    ${e.omitido ? porQueOmitido(e.observacion) : ''}
     ${e.errorPlanner ? `<details class="np-detalle"><summary>Ver motivo del fallo de planificación</summary><pre class="np-log">${escHtml(e.errorPlanner)}</pre></details>` : ''}
     ${e.explicacionSimple ? explicacionSimple(e.explicacionSimple) : ''}
     ${e.omitido && e.tipo === 'funcion' ? '<p class="np-meta">Para probarla, describe en su docstring qué debe devolver o qué error lanza. QAgent no deduce el resultado esperado ejecutando el código.</p>' : ''}

@@ -1141,16 +1141,21 @@ def _bloques_ejecucion(
 
 
 def avisos_fuera_de_la_corrida(datos: dict[str, Any]) -> list[str]:
-    """Avisos de los archivos JS o TS que la corrida no probó (EP-11).
+    """Avisos de alcance de la corrida para el informe (Markdown, HTML y PDF).
 
-    Con ``.js`` y ``.ts`` juntos la corrida usa un solo adaptador; el informe lo dice
-    en lugar de omitir esos archivos en silencio. Corridas anteriores no lo traen.
+    Los archivos JS o TS que no probó (EP-11): con ``.js`` y ``.ts`` juntos la corrida
+    usa un solo adaptador y el informe lo dice en lugar de omitirlos en silencio. Y,
+    desde #322, cuántas funciones sin docstring tuvieron evidencia incompleta por un
+    tope de lectura. Las corridas anteriores no traen ninguno de los dos.
     """
-    return [
+    avisos = [
         str(f["mensaje"])
         for f in datos.get("fuera_de_la_corrida") or []
         if isinstance(f, dict) and f.get("mensaje")
     ]
+    if datos.get("aviso_topes_inferencia"):
+        avisos.append(str(datos["aviso_topes_inferencia"]))
+    return avisos
 
 
 def datos_informe(
@@ -1178,7 +1183,14 @@ def datos_informe(
         leer_explicaciones(raiz_proyecto, results),
         comparacion,
     )
-    ejec = vista_ejecucion(results, comparacion)
+    from qagent.storage.vista_planificacion import leer_planificacion
+
+    planificacion = (
+        None
+        if run_id == CORRIDA_DEMO_ID
+        else leer_planificacion(raiz_proyecto, run_actual)
+    )
+    ejec = vista_ejecucion(results, comparacion, planificacion)
     metricas = construir_cinco_metricas(results)
     specs = resumen_specs_corrida(raiz_proyecto, run_actual)
     por_agente = ejec["indicadores"]["costo"]["por_agente"]
@@ -1227,6 +1239,8 @@ def datos_informe(
         "es_parcial": vista.get("es_parcial"),
         # Seleccionados que no se probaron, con su motivo.
         "omitidos": copy.deepcopy(vista["omitidos"]),
+        # #322: funciones sin docstring con evidencia incompleta por un tope.
+        "aviso_topes_inferencia": ejec.get("aviso_topes_inferencia"),
         # EP-11: archivos JS o TS que esta corrida no prueba.
         "fuera_de_la_corrida": copy.deepcopy(vista.get("fuera_de_la_corrida") or []),
         "criticas": sum(1 for o in results["objetivos"] if o.get("critical")),

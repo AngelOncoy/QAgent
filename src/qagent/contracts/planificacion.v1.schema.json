@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "planificacion.v1.schema.json",
+  "title": "planificacion",
+  "description": "planificacion.json de una corrida (#322): por qué cada objetivo terminó como terminó en la planificación (casos descartados, avisos, evidencia de la inferencia, topes y motivo de omisión). Es observabilidad: no cambia el plan ni vuelve al Planner como contexto. Solo guarda motivos y referencias, nunca código del usuario ni respuestas de la IA. Los códigos son cerrados y coinciden con qagent.agents.traza_planner.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "tipo", "run_id", "objetivos", "resumen"],
+  "properties": {
+    "version": { "const": "1" },
+    "tipo": { "const": "planificacion" },
+    "run_id": {
+      "type": "string",
+      "pattern": "^[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$|^[A-Za-z0-9][A-Za-z0-9._:-]{2,127}$"
+    },
+    "objetivos": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": { "$ref": "#/$defs/objetivo" }
+    },
+    "generales": {
+      "type": "array",
+      "description": "Descartes que no se pueden atribuir a un objetivo (por ejemplo, un elemento que no es un objeto JSON).",
+      "maxItems": 200,
+      "items": { "$ref": "#/$defs/descarte" }
+    },
+    "resumen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["objetivos_omitidos", "objetivos_con_descartes", "casos_descartados", "topes_inferencia", "omisiones"],
+      "properties": {
+        "objetivos_omitidos": { "type": "integer", "minimum": 0 },
+        "objetivos_con_descartes": { "type": "integer", "minimum": 0 },
+        "casos_descartados": { "type": "integer", "minimum": 0 },
+        "topes_inferencia": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Funciones cuya inferencia reunió evidencia incompleta o no pudo empezar por un tope."
+        },
+        "omisiones": {
+          "type": "object",
+          "description": "Cuántos objetivos se omitieron por cada código.",
+          "propertyNames": { "$ref": "#/$defs/codigo_omision" },
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "recortado": {
+          "type": "boolean",
+          "description": "true si la corrida tuvo más objetivos de los que se guardan."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "texto": { "type": "string", "maxLength": 300 },
+    "codigo_descarte": {
+      "enum": [
+        "formato_invalido",
+        "objetivo_desconocido",
+        "objetivo_repetido",
+        "caso_repetido",
+        "caso_trivial",
+        "limite_sin_especificacion",
+        "oraculo_no_respaldado",
+        "sin_casos_validos",
+        "contrato_invalido"
+      ]
+    },
+    "codigo_omision": {
+      "enum": [
+        "no_ejecutable",
+        "sin_docstring",
+        "sin_resultado_verificable",
+        "casos_triviales",
+        "sin_oraculo",
+        "ruta_sin_resolver",
+        "rechazada_en_revision",
+        "raiz_sin_contrato",
+        "error_planner"
+      ]
+    },
+    "descarte": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["codigo", "motivo"],
+      "properties": {
+        "codigo": { "$ref": "#/$defs/codigo_descarte" },
+        "motivo": { "$ref": "#/$defs/texto" },
+        "caso": { "$ref": "#/$defs/texto" }
+      }
+    },
+    "objetivo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["modulo", "objetivo", "tipo", "resultado", "descartes", "avisos"],
+      "properties": {
+        "modulo": { "type": "string", "minLength": 1 },
+        "objetivo": { "type": "string", "minLength": 1 },
+        "tipo": { "enum": ["funcion", "endpoint", "componente", "integracion"] },
+        "resultado": { "enum": ["planificada", "omitida", "error_planner"] },
+        "descartes": {
+          "type": "array",
+          "maxItems": 20,
+          "items": { "$ref": "#/$defs/descarte" }
+        },
+        "avisos": {
+          "type": "array",
+          "maxItems": 10,
+          "items": { "$ref": "#/$defs/texto" }
+        },
+        "omision": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["codigo", "motivo"],
+          "properties": {
+            "codigo": { "$ref": "#/$defs/codigo_omision" },
+            "motivo": { "$ref": "#/$defs/texto" }
+          }
+        },
+        "inferencia": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["resultado"],
+          "properties": {
+            "resultado": {
+              "enum": ["inferida", "sin_evidencia", "sin_contexto", "tope_funciones", "respuesta_invalida"]
+            },
+            "referencias": {
+              "type": "array",
+              "maxItems": 20,
+              "description": "Fuentes que recibió la IA, sin su contenido: cuerpo, dependencia:…, llamador:…, test_existente:….",
+              "items": { "$ref": "#/$defs/texto" }
+            },
+            "tope": { "$ref": "#/$defs/texto" },
+            "casos_propuestos": { "type": "integer", "minimum": 0 },
+            "casos_aceptados": { "type": "integer", "minimum": 0 }
+          }
+        }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "resultado": { "const": "omitida" } } },
+          "then": { "required": ["omision"] }
+        }
+      ]
+    }
+  }
+}

@@ -30,6 +30,7 @@ from collections.abc import Callable
 from typing import Any
 
 from qagent import contracts
+from qagent.agents.traza_planner import TrazaPlanificacion
 from qagent.contracts import ContratoInvalido, categoria_de, es_caso_de_error
 from qagent.lenguajes import LanguageAdapter, adaptador_de_contrato, adaptador_para
 from qagent.llm import ClienteLLM, TokenTracker
@@ -121,6 +122,35 @@ class PlannerAgent:
         self._casos_invalidos = 0
         # #138: casos triviales descartados por objetivo en la última llamada.
         self._triviales: dict[str, int] = {}
+        #: Por qué cada objetivo terminó como terminó en la última llamada (#322).
+        #: Solo observa: no cambia el plan ni vuelve al Planner como contexto.
+        self.traza = TrazaPlanificacion()
+
+    def registros_traza(self) -> list[dict[str, Any]]:
+        """Registros de la última llamada, con el motivo final de los omitidos (#322)."""
+        return self.traza.registros(self.omitidas)
+
+    def _descartar(
+        self,
+        texto: str,
+        objetivo: Any,
+        codigo: str,
+        caso: Any = None,
+        motivo: Any = None,
+    ) -> None:
+        """Descarta con el texto de siempre y deja el registro estructurado (#322)."""
+        self.descartados.append(texto)
+        self.traza.descarte(objetivo, codigo, texto if motivo is None else motivo, caso)
+
+    def _avisar(self, texto: str, objetivo: Any) -> None:
+        """Avisa con el texto de siempre y lo anota en la traza del objetivo (#322)."""
+        self.avisos.append(texto)
+        self.traza.aviso(objetivo, texto)
+
+    def _omitir_con(self, objetivo: str, motivo: str, codigo: str) -> None:
+        """Deja el objetivo omitido con su motivo y su código cerrado (#322)."""
+        self.omitidas[objetivo] = motivo
+        self.traza.omision(objetivo, codigo)
 
     def _encabezado(self, tipo: str) -> dict[str, Any]:
         """Campos de `planner_contract.v3` que salen del adaptador, no del modelo."""
@@ -157,6 +187,7 @@ class PlannerAgent:
         self.descartados = []
         self.avisos = []
         self.omitidas = {}
+        self.traza = TrazaPlanificacion()
         self._casos_invalidos = 0
         self._triviales = {}
         funciones = {f["nombre"]: f for f in modulo.get("funciones", [])}
@@ -165,7 +196,7 @@ class PlannerAgent:
         for nombre, funcion in list(funciones.items()):
             motivo = self.adaptador.motivo_funcion_no_planificable(funcion)
             if motivo:
-                self.omitidas[nombre] = motivo
+                self._omitir_con(nombre, motivo, "no_ejecutable")
                 del funciones[nombre]
         if not funciones:
             return []
@@ -222,13 +253,14 @@ class PlannerAgent:
         self.descartados = []
         self.avisos = []
         self.omitidas = {}
+        self.traza = TrazaPlanificacion()
         reglas = self.adaptador.reglas_componentes()
         componentes = {c["nombre"]: c for c in modulo.get("componentes", [])}
         if reglas is None or not componentes:
             return []
         for nombre, componente in componentes.items():
             if not componente.get("verificable"):
-                self.omitidas[nombre] = reglas.motivo_sin_oraculo
+                self._omitir_con(nombre, reglas.motivo_sin_oraculo, "sin_oraculo")
         if len(self.omitidas) == len(componentes):
             return []
 
@@ -247,15 +279,25 @@ class PlannerAgent:
         plan: list[dict[str, Any]] = []
         for elemento in _leer_lista(respuesta.contenido):
             if not isinstance(elemento, dict):
-                self.descartados.append("un elemento del plan no es un objeto JSON")
+                self._descartar(
+                    "un elemento del plan no es un objeto JSON",
+                    None,
+                    "formato_invalido",
+                )
                 continue
             nombre = elemento.get("objetivo")
             componente = componentes.get(nombre)
             if componente is None or nombre in self.omitidas:
-                self.descartados.append(f"componente desconocido: {nombre!r}")
+                self._descartar(
+                    f"componente desconocido: {nombre!r}",
+                    nombre,
+                    "objetivo_desconocido",
+                )
                 continue
             if any(c["objetivo"] == nombre for c in plan):
-                self.descartados.append(f"objetivo repetido: {nombre}")
+                self._descartar(
+                    f"objetivo repetido: {nombre}", nombre, "objetivo_repetido"
+                )
                 continue
             casos = self._casos_de_componente(
                 nombre, componente, elemento.get("casos"), reglas
@@ -263,7 +305,7 @@ class PlannerAgent:
             if self.es_humo:
                 casos = self._solo_un_caso_normal(nombre, casos, es_normal_funcion)
             if not casos:
-                self.omitidas[nombre] = MOTIVO_COMPONENTE_SIN_CASOS
+                self._omitir_con(nombre, MOTIVO_COMPONENTE_SIN_CASOS, "sin_oraculo")
                 continue
             contrato = {
                 **self._encabezado("componente"),
@@ -278,13 +320,15 @@ class PlannerAgent:
             try:
                 contracts.validar(contracts.PLANNER_V3, contrato)
             except ContratoInvalido as error:
-                self.descartados.append(f"{nombre}: {error}")
+                self._descartar(
+                    f"{nombre}: {error}", nombre, "contrato_invalido", motivo=error
+                )
                 continue
             plan.append(contrato)
         for nombre in componentes:
             cubierto = any(c["objetivo"] == nombre for c in plan)
             if not cubierto and nombre not in self.omitidas:
-                self.omitidas[nombre] = MOTIVO_COMPONENTE_SIN_CASOS
+                self._omitir_con(nombre, MOTIVO_COMPONENTE_SIN_CASOS, "sin_oraculo")
         return plan
 
     def _casos_de_componente(
@@ -300,10 +344,19 @@ class PlannerAgent:
         validos: list[dict[str, Any]] = []
         for caso in casos:
             if not isinstance(caso, dict):
-                self.descartados.append(f"{nombre}: un caso no es un objeto JSON")
+                self._descartar(
+                    f"{nombre}: un caso no es un objeto JSON",
+                    nombre,
+                    "formato_invalido",
+                )
                 continue
             if any(caso.get("id") == previo["id"] for previo in validos):
-                self.descartados.append(f"{nombre}: caso repetido {caso.get('id')!r}")
+                self._descartar(
+                    f"{nombre}: caso repetido {caso.get('id')!r}",
+                    nombre,
+                    "caso_repetido",
+                    caso.get("id"),
+                )
                 continue
             try:
                 contracts.validar(
@@ -317,11 +370,23 @@ class PlannerAgent:
                     },
                 )
             except ContratoInvalido as error:
-                self.descartados.append(f"{nombre}: caso {caso.get('id')!r}: {error}")
+                self._descartar(
+                    f"{nombre}: caso {caso.get('id')!r}: {error}",
+                    nombre,
+                    "formato_invalido",
+                    caso.get("id"),
+                    error,
+                )
                 continue
             motivo = reglas.motivo_caso_componente(componente, caso)
             if motivo:
-                self.descartados.append(f"{nombre}: caso {caso['id']!r}: {motivo}")
+                self._descartar(
+                    f"{nombre}: caso {caso['id']!r}: {motivo}",
+                    nombre,
+                    "oraculo_no_respaldado",
+                    caso["id"],
+                    motivo,
+                )
                 continue
             validos.append(caso)
         return validos
@@ -329,11 +394,14 @@ class PlannerAgent:
     def _omitir(self, nombre: str, funcion: dict[str, Any] | None = None) -> None:
         """Deja la función como omitida: su valor esperado no se puede deducir."""
         motivo = MOTIVO_OMITIDA_HUMO if self.es_humo else MOTIVO_OMITIDA
+        codigo = "sin_resultado_verificable"
         if self._triviales.get(nombre):
             motivo = self.reglas.motivo_omitida_trivial  # #138
+            codigo = "casos_triviales"
         if funcion is not None and not funcion.get("docstring"):
             motivo = f"la función no tiene docstring y {motivo}"
-        self.omitidas[nombre] = motivo
+            codigo = "sin_docstring"
+        self._omitir_con(nombre, motivo, codigo)
 
     # --- Construcción del contrato ----------------------------------------------
 
@@ -345,14 +413,18 @@ class PlannerAgent:
         vistos: set[str],
     ) -> dict[str, Any] | None:
         if not isinstance(elemento, dict):
-            self.descartados.append("un elemento del plan no es un objeto JSON")
+            self._descartar(
+                "un elemento del plan no es un objeto JSON", None, "formato_invalido"
+            )
             return None
         nombre = elemento.get("objetivo")
         if nombre not in funciones:
-            self.descartados.append(f"objetivo desconocido: {nombre!r}")
+            self._descartar(
+                f"objetivo desconocido: {nombre!r}", nombre, "objetivo_desconocido"
+            )
             return None
         if nombre in vistos:
-            self.descartados.append(f"objetivo repetido: {nombre}")
+            self._descartar(f"objetivo repetido: {nombre}", nombre, "objetivo_repetido")
             return None
 
         funcion = funciones[nombre]
@@ -366,7 +438,9 @@ class PlannerAgent:
                 # valor esperado no se puede deducir. No es un error del modelo.
                 self._omitir(nombre, funcion)
             else:
-                self.descartados.append(f"{nombre}: sin casos válidos")
+                self._descartar(
+                    f"{nombre}: sin casos válidos", nombre, "sin_casos_validos"
+                )
             return None
 
         return self._contrato_de_funcion(modulo, nombre, funcion, casos)
@@ -395,7 +469,9 @@ class PlannerAgent:
         try:
             contracts.validar(contracts.PLANNER_V3, contrato)
         except ContratoInvalido as error:
-            self.descartados.append(f"{nombre}: {error}")
+            self._descartar(
+                f"{nombre}: {error}", nombre, "contrato_invalido", motivo=error
+            )
             return None
         return contrato
 
@@ -428,6 +504,7 @@ class PlannerAgent:
         contextos: dict[str, Any] = {}
         for nombre in pendientes:
             if len(contextos) >= self.max_inferidas:
+                self.traza.inferencia(nombre, "tope_funciones")
                 self.omitidas[nombre] += (
                     f"; no se infirió: tope de {self.max_inferidas} funciones "
                     "inferidas por módulo"
@@ -437,11 +514,24 @@ class PlannerAgent:
             if contexto is not None:
                 contextos[nombre] = contexto
             proveedor = getattr(self.proveedor_inferencia, "__self__", None)
-            if limite := getattr(proveedor, "ultimo_limite", None):
+            limite = getattr(proveedor, "ultimo_limite", None)
+            if contexto is None:
+                self.traza.inferencia(nombre, "sin_contexto", tope=limite)
+            else:
+                # Lo que recibe la IA, sin el código: solo las referencias citables.
+                self.traza.inferencia(
+                    nombre,
+                    "sin_evidencia",
+                    referencias=contexto.referencias,
+                    tope=limite,
+                    casos_propuestos=0,
+                    casos_aceptados=0,
+                )
+            if limite:
                 if contexto is None:
                     self.omitidas[nombre] += "; no se infirió: " + limite
                 else:
-                    self.avisos.append(nombre + ": evidencia parcial por " + limite)
+                    self._avisar(nombre + ": evidencia parcial por " + limite, nombre)
         if not contextos:
             return
 
@@ -463,6 +553,8 @@ class PlannerAgent:
             propuesta = _leer_lista(respuesta.contenido)
         except ErrorRespuestaPlanner as error:
             self.avisos.append(f"inferencia: respuesta no válida ({error})")
+            for nombre in contextos:
+                self.traza.inferencia(nombre, "respuesta_invalida")
             self._sin_inferencia(contextos)
             return
 
@@ -474,9 +566,16 @@ class PlannerAgent:
                 **funciones[nombre],
                 "contexto_inferencia": contextos[nombre].a_dict(),
             }
-            casos = self._casos_validos(nombre, elemento.get("casos"), funcion)
+            propuestos = elemento.get("casos")
+            casos = self._casos_validos(nombre, propuestos, funcion)
             if self.es_humo:
                 casos = self._solo_un_caso_normal(nombre, casos, es_normal_funcion)
+            self.traza.inferencia(
+                nombre,
+                "sin_evidencia",
+                casos_propuestos=len(propuestos) if isinstance(propuestos, list) else 0,
+                casos_aceptados=0,
+            )
             if not casos:
                 continue
             contrato = self._contrato_de_funcion(
@@ -486,6 +585,7 @@ class PlannerAgent:
                 continue
             plan.append(contrato)
             self.omitidas.pop(nombre, None)
+            self.traza.inferencia(nombre, "inferida", casos_aceptados=len(casos))
             self.avisos.append(
                 f"{nombre}: sin docstring; se infirieron {len(casos)} caso(s) leyendo "
                 "su código y su uso (prueba de regresión, sin contrato documentado)"
@@ -515,12 +615,21 @@ class PlannerAgent:
         for caso in casos:
             if not isinstance(caso, dict):
                 self._casos_invalidos += 1
-                self.descartados.append(f"{nombre}: un caso no es un objeto JSON")
+                self._descartar(
+                    f"{nombre}: un caso no es un objeto JSON",
+                    nombre,
+                    "formato_invalido",
+                )
                 continue
             caso = self.reglas.preparar_caso(funcion or {}, caso)
             if any(caso.get("id") == previo["id"] for previo in validos):
                 self._casos_invalidos += 1
-                self.descartados.append(f"{nombre}: caso repetido {caso.get('id')!r}")
+                self._descartar(
+                    f"{nombre}: caso repetido {caso.get('id')!r}",
+                    nombre,
+                    "caso_repetido",
+                    caso.get("id"),
+                )
                 continue
             try:
                 contracts.validar(
@@ -533,28 +642,50 @@ class PlannerAgent:
                 )
             except ContratoInvalido as error:
                 self._casos_invalidos += 1
-                self.descartados.append(f"{nombre}: caso {caso.get('id')!r}: {error}")
+                self._descartar(
+                    f"{nombre}: caso {caso.get('id')!r}: {error}",
+                    nombre,
+                    "formato_invalido",
+                    caso.get("id"),
+                    error,
+                )
                 continue
             if self.reglas.es_caso_trivial(funcion or {}, caso):
                 # #138: no prueba la función. Es falta de especificación, no un error
                 # del modelo: si era su único caso, el objetivo queda omitido.
                 self._triviales[nombre] = self._triviales.get(nombre, 0) + 1
-                self.descartados.append(
+                self._descartar(
                     f"{nombre}: caso {caso.get('id')!r}: "
-                    f"{self.reglas.motivo_caso_trivial}"
+                    f"{self.reglas.motivo_caso_trivial}",
+                    nombre,
+                    "caso_trivial",
+                    caso.get("id"),
+                    self.reglas.motivo_caso_trivial,
                 )
                 continue
             caso = self._con_categoria(nombre, caso)
             motivo = self.reglas.motivo_limite_funcion(funcion or {}, caso)
             if motivo:
-                self.descartados.append(f"{nombre}: caso {caso['id']!r}: {motivo}")
+                self._descartar(
+                    f"{nombre}: caso {caso['id']!r}: {motivo}",
+                    nombre,
+                    "limite_sin_especificacion",
+                    caso["id"],
+                    motivo,
+                )
                 continue
             motivo = self.reglas.motivo_oraculo_funcion(funcion or {}, caso)
             if motivo:
                 # La estructura JSON es válida, pero su oráculo no está respaldado
                 # por la procedencia declarada. Es falta de especificación, no una
                 # respuesta malformada del proveedor; el objetivo puede omitirse.
-                self.descartados.append(f"{nombre}: caso {caso['id']!r}: {motivo}")
+                self._descartar(
+                    f"{nombre}: caso {caso['id']!r}: {motivo}",
+                    nombre,
+                    "oraculo_no_respaldado",
+                    caso["id"],
+                    motivo,
+                )
                 continue
             validos.append(caso)
         return validos
@@ -573,10 +704,11 @@ class PlannerAgent:
         inferida = categoria_de({k: v for k, v in caso.items() if k != "categoria"})
         if (declarada == "error") == es_caso_de_error(caso):
             return caso
-        self.avisos.append(
+        self._avisar(
             f"{objetivo}: caso {caso['id']!r} marcado como {declarada!r} pero espera "
             f"{'un error' if inferida == 'error' else 'un resultado válido'}; "
-            f"se clasifica como {inferida!r}"
+            f"se clasifica como {inferida!r}",
+            objetivo,
         )
         return {**caso, "categoria": inferida}
 
@@ -592,10 +724,11 @@ class PlannerAgent:
             return []
         if len(casos) > 1:
             fuera = [str(c.get("id")) for c in casos if c is not normales[0]]
-            self.avisos.append(
+            self._avisar(
                 f"{objetivo}: Humo usa un solo caso normal; se conserva "
                 f"{normales[0]['id']!r} y se dejan fuera {len(fuera)} "
-                f"({', '.join(fuera)})"
+                f"({', '.join(fuera)})",
+                objetivo,
             )
         return normales[:1]
 
@@ -626,18 +759,22 @@ class PlannerAgent:
         self.avisos = []
         endpoints: dict[str, dict[str, Any]] = {}
         self.omitidas = {}
+        self.traza = TrazaPlanificacion()
         for endpoint in modulo.get("endpoints", []):
             objetivo = endpoint.get("objetivo")
             motivo = self.adaptador.motivo_endpoint_no_planificable(endpoint)
             if motivo:
                 if objetivo:
-                    self.omitidas[objetivo] = motivo
-                self.avisos.append(f"{objetivo or endpoint.get('manejador')}: {motivo}")
+                    self._omitir_con(objetivo, motivo, "no_ejecutable")
+                self._avisar(
+                    f"{objetivo or endpoint.get('manejador')}: {motivo}", objetivo
+                )
                 continue
             if not objetivo or not endpoint.get("resuelta", True):
-                self.avisos.append(
+                self._avisar(
                     f"{objetivo or endpoint.get('manejador')}: ruta sin resolver, "
-                    "no se planifica (su prefijo final no se conoce sin ejecutar la app)"
+                    "no se planifica (su prefijo final no se conoce sin ejecutar la app)",
+                    objetivo,
                 )
                 continue
             endpoints[objetivo] = endpoint
@@ -663,14 +800,24 @@ class PlannerAgent:
         plan: list[dict[str, Any]] = []
         for elemento in propuesta:
             if not isinstance(elemento, dict):
-                self.descartados.append("un elemento del plan no es un objeto JSON")
+                self._descartar(
+                    "un elemento del plan no es un objeto JSON",
+                    None,
+                    "formato_invalido",
+                )
                 continue
             objetivo = elemento.get("objetivo")
             if not isinstance(objetivo, str) or objetivo not in endpoints:
-                self.descartados.append(f"endpoint desconocido: {objetivo!r}")
+                self._descartar(
+                    f"endpoint desconocido: {objetivo!r}",
+                    objetivo,
+                    "objetivo_desconocido",
+                )
                 continue
             if any(c["objetivo"] == objetivo for c in plan):
-                self.descartados.append(f"endpoint repetido: {objetivo}")
+                self._descartar(
+                    f"endpoint repetido: {objetivo}", objetivo, "objetivo_repetido"
+                )
                 continue
             contrato = self._contrato_endpoint(
                 modulo,
@@ -682,11 +829,10 @@ class PlannerAgent:
             if contrato is not None:
                 plan.append(contrato)
                 if not self.es_humo:  # Humo no busca los casos de error
-                    self.avisos.extend(
-                        self.reglas.faltantes_endpoint(
-                            endpoints[objetivo], contrato["casos"]
-                        )
-                    )
+                    for aviso in self.reglas.faltantes_endpoint(
+                        endpoints[objetivo], contrato["casos"]
+                    ):
+                        self._avisar(aviso, objetivo)
 
         if propuesta and not plan:
             detalle = "; ".join(self.descartados[:3])
@@ -720,28 +866,53 @@ class PlannerAgent:
         validos: list[dict[str, Any]] = []
         for indice, caso in enumerate(casos if isinstance(casos, list) else [], 1):
             if not isinstance(caso, dict):
-                self.descartados.append(f"{objetivo}: un caso no es un objeto JSON")
+                self._descartar(
+                    f"{objetivo}: un caso no es un objeto JSON",
+                    objetivo,
+                    "formato_invalido",
+                )
                 continue
             caso = self.adaptador.preparar_caso_endpoint(endpoint, caso)
             if any(caso.get("id") == previo["id"] for previo in validos):
-                self.descartados.append(
+                self._descartar(
                     f"{objetivo}: caso {indice}: ID repetido después de normalizar; "
-                    "se conserva el primer caso válido"
+                    "se conserva el primer caso válido",
+                    objetivo,
+                    "caso_repetido",
+                    caso.get("id"),
                 )
                 continue
             try:
                 contracts.validar(contracts.PLANNER_V3, {**base, "casos": [caso]})
             except ContratoInvalido as error:
-                self.descartados.append(f"{objetivo}: caso {caso.get('id')!r}: {error}")
+                self._descartar(
+                    f"{objetivo}: caso {caso.get('id')!r}: {error}",
+                    objetivo,
+                    "formato_invalido",
+                    caso.get("id"),
+                    error,
+                )
                 continue
             motivo = self.reglas.motivo_rechazo_endpoint(endpoint, caso, modelos)
             if motivo:
-                self.descartados.append(f"{objetivo}: caso {caso['id']!r}: {motivo}")
+                self._descartar(
+                    f"{objetivo}: caso {caso['id']!r}: {motivo}",
+                    objetivo,
+                    "oraculo_no_respaldado",
+                    caso["id"],
+                    motivo,
+                )
                 continue
             caso = self._con_categoria(objetivo, caso)
             motivo = self.reglas.motivo_limite_endpoint(endpoint, caso, modelos)
             if motivo:
-                self.descartados.append(f"{objetivo}: caso {caso['id']!r}: {motivo}")
+                self._descartar(
+                    f"{objetivo}: caso {caso['id']!r}: {motivo}",
+                    objetivo,
+                    "limite_sin_especificacion",
+                    caso["id"],
+                    motivo,
+                )
                 continue
             validos.append(caso)
         if self.es_humo:
@@ -755,17 +926,21 @@ class PlannerAgent:
                 ),
             )
         if not validos:
-            self.descartados.append(
+            self._descartar(
                 f"{objetivo}: sin un caso con la respuesta exitosa declarada"
                 if self.es_humo
-                else f"{objetivo}: sin casos válidos"
+                else f"{objetivo}: sin casos válidos",
+                objetivo,
+                "sin_casos_validos",
             )
             return None
         contrato = {**base, "casos": validos}
         try:
             contracts.validar(contracts.PLANNER_V3, contrato)
         except ContratoInvalido as error:
-            self.descartados.append(f"{objetivo}: {error}")
+            self._descartar(
+                f"{objetivo}: {error}", objetivo, "contrato_invalido", motivo=error
+            )
             return None
         return contrato
 

@@ -1,0 +1,47 @@
+{
+  "version": "1",
+  "tipo": "planificacion",
+  "run_id": "20261130-201321-d9b6",
+  "objetivos": [
+    {
+      "modulo": "src/main/java/com/thealgorithms/maths/MathBuilder.java",
+      "objetivo": "MathBuilder.Builder.addIf",
+      "tipo": "funcion",
+      "resultado": "omitida",
+      "descartes": [],
+      "avisos": [],
+      "omision": {
+        "codigo": "sin_docstring",
+        "motivo": "La función no tiene docstring y no se pudo deducir un resultado esperado verificable a partir de la firma, los tipos ni el docstring."
+      },
+      "inferencia": {
+        "resultado": "sin_evidencia",
+        "referencias": ["cuerpo"],
+        "tope": "tope de archivos de pruebas o bytes totales de evidencia estática Java",
+        "casos_propuestos": 0,
+        "casos_aceptados": 0
+      }
+    },
+    {
+      "modulo": "src/main/java/com/thealgorithms/maths/Volume.java",
+      "objetivo": "Volume.volumeCube",
+      "tipo": "funcion",
+      "resultado": "planificada",
+      "descartes": [
+        {
+          "codigo": "limite_sin_especificacion",
+          "caso": "cube_limite_maximo",
+          "motivo": "caso límite sin Javadoc funcional que lo respalde"
+        }
+      ],
+      "avisos": []
+    }
+  ],
+  "resumen": {
+    "objetivos_omitidos": 1,
+    "objetivos_con_descartes": 1,
+    "casos_descartados": 1,
+    "topes_inferencia": 1,
+    "omisiones": { "sin_docstring": 1 }
+  }
+}

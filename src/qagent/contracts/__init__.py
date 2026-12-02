@@ -35,6 +35,8 @@ ARCHITECTURE_RULES_V1 = "architecture_rules.v1"
 ARCHITECTURE_RESULT_V1 = "architecture_result.v1"
 E2E_ROUTES_V1 = "e2e_routes.v1"
 E2E_RESULT_V1 = "e2e_result.v1"
+#: #322: por qué cada objetivo terminó como terminó en la planificación.
+PLANIFICACION_V1 = "planificacion.v1"
 CONTRATOS = (
     PLANNER,
     GENERATED_TEST,
@@ -53,6 +55,7 @@ CONTRATOS = (
     ARCHITECTURE_RESULT_V1,
     E2E_ROUTES_V1,
     E2E_RESULT_V1,
+    PLANIFICACION_V1,
 )
 
 #: Familias de contratos versionados: valor del campo `version` -> contrato.

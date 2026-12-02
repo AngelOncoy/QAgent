@@ -20,6 +20,7 @@ from typing import Any, TypeVar
 from qagent import contracts
 from qagent.agents.generator import ErrorRespuestaGenerator
 from qagent.agents.planner import ErrorRespuestaPlanner
+from qagent.agents.traza_planner import recortar
 from qagent.contracts import ContratoInvalido
 from qagent.llm.cliente import (
     ErrorLLM,
@@ -288,11 +289,16 @@ class ResultadoCorrida:
     #: True si el fallo es de la cuenta o del proveedor (`ErrorGlobal`): la corrida
     #: no sigue con otros módulos, que fallarían igual (FIX-02).
     error_global: bool = False
+    #: Por qué cada objetivo del módulo terminó como terminó (#322): descartes,
+    #: avisos, evidencia de la inferencia y motivo de omisión. Va a
+    #: planificacion.json; no cambia el plan ni los veredictos.
+    observaciones: list[dict[str, Any]] = field(default_factory=list, repr=False)
 
     def a_dict(self) -> dict[str, Any]:
         """Versión serializable a JSON (insumo de log.json en EN-07)."""
         datos = asdict(self)
         datos.pop("plan_completo", None)
+        datos.pop("observaciones", None)
         datos["estado_final"] = self.estado_final.value
         datos["traza_estados"] = [e.value for e in self.traza_estados]
         return datos
@@ -314,6 +320,8 @@ class PlanModulo:
     motivos_omision: dict[str, str] = field(default_factory=dict)
     #: Objetivos que el Planner no pudo planificar: nombre -> (tipo, motivo) (FIX-02).
     fallidos_planner: dict[str, tuple[str, str]] = field(default_factory=dict)
+    #: Traza del Planner por objetivo (#322).
+    observaciones: dict[str, dict[str, Any]] = field(default_factory=dict)
     #: Segundos que tomó planificar (etapa `planner`, #115).
     duracion_s: float = 0.0
     inicio: str | None = None
@@ -418,6 +426,8 @@ class Orquestador:
         #: Objetivos que el Planner no pudo planificar en el módulo actual por un
         #: error recuperable: nombre -> (tipo, motivo) (FIX-02).
         self._fallidos_planner: dict[str, tuple[str, str]] = {}
+        #: Traza del Planner por objetivo del módulo actual (#322).
+        self._observaciones: dict[str, dict[str, Any]] = {}
         self._inicio_objetivo_reloj = 0.0
         self._inicio_objetivo_utc: str | None = None
 
@@ -447,6 +457,7 @@ class Orquestador:
         self._emitir("orquestador", None, "Corrida iniciada", tipo="transicion")
         self._motivos_omision = {}
         self._fallidos_planner = {}
+        self._observaciones = {}
         contratos: list[Contrato] = []
         error: FalloControlado | None = None
         try:
@@ -462,6 +473,7 @@ class Orquestador:
             contratos=contratos,
             motivos_omision=dict(self._motivos_omision),
             fallidos_planner=dict(self._fallidos_planner),
+            observaciones=copy.deepcopy(self._observaciones),
             duracion_s=segundos(inicio, self._reloj()),
             inicio=self._inicio_utc,
             error=error,
@@ -495,6 +507,7 @@ class Orquestador:
         self._traza = [Estado.PLANIFICAR]
         self._motivos_omision = dict(plan_previo.motivos_omision)
         self._fallidos_planner = dict(plan_previo.fallidos_planner)
+        self._observaciones = copy.deepcopy(plan_previo.observaciones)
         objetivos: list[ResultadoObjetivo] = []
         error_global = False
         plan_completo: list[Contrato] = []
@@ -561,6 +574,7 @@ class Orquestador:
             error_global=error_global,
             plan_completo=plan_completo,
             omitidos=omitidos,
+            observaciones=self._observaciones_finales(omitidos),
         )
 
     def _omitidos(
@@ -675,6 +689,66 @@ class Orquestador:
                 },
             )
 
+    # --- Traza de la planificación (#322) ----------------------------------------
+
+    def _anotar_traza(self, tipo: str) -> None:
+        """Suma la traza de la última llamada al Planner a la del módulo.
+
+        Solo observa: no cambia el plan, los motivos ni los eventos en vivo.
+        """
+        registros = getattr(self.planner, "registros_traza", None)
+        if registros is None:
+            return  # un Planner simulado en pruebas puede no tenerla
+        for registro in registros():
+            objetivo = registro["objetivo"]
+            previo = self._observaciones.get(objetivo)
+            if previo is None:
+                self._observaciones[objetivo] = {**registro, "tipo": tipo}
+                continue
+            previo["descartes"].extend(registro.get("descartes", []))
+            previo["avisos"].extend(registro.get("avisos", []))
+            for clave in ("inferencia", "omision"):
+                if clave in registro:
+                    previo[clave] = registro[clave]
+
+    def _marcar_omision(
+        self, objetivo: str, tipo: str, codigo: str, motivo: str
+    ) -> None:
+        """Anota en la traza una omisión que decide el orquestador, no el Planner."""
+        # Nunca debe romper la planificación: si aún no hay traza, se crea.
+        observaciones = self.__dict__.setdefault("_observaciones", {})
+        registro = observaciones.setdefault(
+            objetivo,
+            {"objetivo": objetivo, "tipo": tipo, "descartes": [], "avisos": []},
+        )
+        registro["omision"] = {"codigo": codigo, "motivo": recortar(motivo)}
+
+    def _observaciones_finales(
+        self, omitidos: list[dict[str, str]]
+    ) -> list[dict[str, Any]]:
+        """La traza del módulo con el resultado final de cada objetivo.
+
+        Un objetivo puede tener descartes y aun así planificarse: solo los omitidos
+        conservan `omision`, con el mismo motivo que muestra Resultados.
+        """
+        motivos = {o["objetivo"]: o.get("motivo", "") for o in omitidos}
+        finales = []
+        for objetivo, registro in self._observaciones.items():
+            copia = copy.deepcopy(registro)
+            if objetivo in motivos:
+                copia["resultado"] = "omitida"
+                omision = copia.setdefault(
+                    "omision", {"codigo": "sin_resultado_verificable"}
+                )
+                omision["motivo"] = recortar(motivos[objetivo])
+            elif objetivo in self._fallidos_planner:
+                copia["resultado"] = "error_planner"
+            else:
+                copia["resultado"] = "planificada"
+                copia.pop("omision", None)
+            finales.append(copia)
+        return finales
+
     # --- Pasos de la máquina -----------------------------------------------------
 
     def _planificar(self, modulo: dict[str, Any]) -> list[Contrato]:
@@ -732,6 +806,9 @@ class Orquestador:
                     "firma o documentación"
                 )
                 self._motivos_omision[info["objetivo"]] = motivo
+                self._marcar_omision(
+                    info["objetivo"], "integracion", "raiz_sin_contrato", motivo
+                )
                 self._emitir(
                     "planner",
                     info["objetivo"],
@@ -779,6 +856,7 @@ class Orquestador:
             motivo = _resumen_error_contrato(error)
             for nombre in nombres:
                 self._fallidos_planner[nombre] = (tipo, motivo)
+                self._marcar_omision(nombre, tipo, "error_planner", motivo)
             self._emitir(
                 "planner",
                 None,
@@ -793,6 +871,7 @@ class Orquestador:
         plan = self._llamar("planner", self.planner.planificar, modulo)
         if not isinstance(plan, list):
             raise FalloControlado("El Planner no devolvió una lista de contratos")
+        self._anotar_traza("funcion")
         # Avisos de las funciones (casos de más en Humo #75, categorías corregidas #76)
         # y casos descartados, por ejemplo un límite sin oráculo (#76).
         for aviso in getattr(self.planner, "avisos", None) or []:
@@ -849,6 +928,7 @@ class Orquestador:
         for nombre in sorted(descartados):
             motivo = "descartada en la revisión de los contratos inferidos"
             self._motivos_omision[nombre] = motivo
+            self._marcar_omision(nombre, "funcion", "rechazada_en_revision", motivo)
             self._emitir(
                 "planner", nombre, f"Función omitida: {motivo}", datos={"omitida": True}
             )
@@ -862,6 +942,7 @@ class Orquestador:
         plan = self._llamar("planner", planificar, modulo, modulo.get("fuente"))
         if not isinstance(plan, list):
             raise FalloControlado("El Planner no devolvió una lista de contratos")
+        self._anotar_traza("endpoint")
         self._motivos_omision.update(getattr(self.planner, "omitidas", None) or {})
         for aviso in getattr(self.planner, "avisos", None) or []:
             self._emitir("planner", None, f"Aviso: {aviso}")
@@ -881,6 +962,7 @@ class Orquestador:
         plan = self._llamar("planner", planificar, modulo)
         if not isinstance(plan, list):
             raise FalloControlado("El Planner no devolvió una lista de contratos")
+        self._anotar_traza("componente")
         omitidas = getattr(self.planner, "omitidas", None) or {}
         self._motivos_omision.update(omitidas)
         for aviso in getattr(self.planner, "avisos", None) or []:
@@ -919,6 +1001,9 @@ class Orquestador:
                 motivo = adaptador.motivo_funcion_no_planificable(funcion)
                 if motivo:
                     self._motivos_omision[funcion["nombre"]] = motivo
+                    self._marcar_omision(
+                        funcion["nombre"], "funcion", "no_ejecutable", motivo
+                    )
                     self._emitir(
                         "planner",
                         funcion["nombre"],
