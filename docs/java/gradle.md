@@ -76,5 +76,5 @@ sembrado debe producir un fallo JUnit con el esperado intacto. Un resultado corr
 debe aprobarse y poder repetirse sin crear clientes IA. Una dependencia ausente o
 configuración no admitida debe detener el flujo, sin atribuir un bug al método.
 
-Decisión y límites: [ADR-024](../decisiones/ADR-024-ejecucion-java-gradle.md).
+Decisión y límites: [ADR-026](../decisiones/ADR-026-ejecucion-java-gradle.md).
 La aprobación de este cambio corresponde a la revisión del PR por el equipo.

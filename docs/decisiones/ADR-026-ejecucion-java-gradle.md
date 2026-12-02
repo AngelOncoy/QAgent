@@ -1,4 +1,4 @@
-# ADR-024: Ejecución Java con Gradle en un alcance inicial verificable
+# ADR-026: Ejecución Java con Gradle en un alcance inicial verificable
 
 - Fecha: 2026-11-25.
 - Issue: #310. Épica relacionada: EP-12 (#174), sin reabrir su alcance histórico.
