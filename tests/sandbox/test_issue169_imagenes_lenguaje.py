@@ -313,7 +313,9 @@ def test_maven_reutiliza_la_derivada_si_no_cambia_el_pom(proyecto_maven):
     assert len(docker.construcciones) == 2
 
 
-def test_gradle_resuelve_las_dependencias_en_una_cache_de_solo_lectura(tmp_path):
+def test_gradle_delega_al_preparador_aislado_en_lugar_de_build_con_scripts(
+    tmp_path, monkeypatch
+):
     (tmp_path / "gradle").mkdir()
     (tmp_path / "build.gradle.kts").write_text("plugins { java }\n")
     (tmp_path / "settings.gradle.kts").write_text('rootProject.name = "demo"\n')
@@ -321,20 +323,18 @@ def test_gradle_resuelve_las_dependencias_en_una_cache_de_solo_lectura(tmp_path)
     (tmp_path / "Suma.java").write_text("class Suma {}\n")
     docker = DockerSimulado(IMAGEN_JAVA)
 
-    etiqueta = preparar_imagen(tmp_path, docker.cliente, imagen=IMAGEN_JAVA)
+    llamadas = []
 
-    [construccion] = docker.construcciones
-    assert etiqueta.startswith("qagent-sandbox:java-")
-    assert construccion["archivos"] == [
-        "Dockerfile",
-        "build.gradle.kts",
-        "gradle/libs.versions.toml",
-        "settings.gradle.kts",
-    ]
-    dockerfile = construccion["dockerfile"]
-    assert "COPY gradle/libs.versions.toml " in dockerfile
-    assert "resolver.gradle" in dockerfile
-    assert "/opt/qagent/gradle-ro" in dockerfile
+    def preparar(raiz, cliente, limites, avanzar):
+        llamadas.append((raiz, cliente, limites))
+        return "sha256:imagen-gradle"
+
+    monkeypatch.setattr("qagent.sandbox.gradle_cache.preparar_imagen_gradle", preparar)
+    etiqueta = preparar_imagen(tmp_path, docker.cliente, imagen=IMAGEN_JAVA)
+    assert etiqueta == "sha256:imagen-gradle"
+    assert llamadas[0][:2] == (tmp_path, docker.cliente)
+    assert llamadas[0][2].timeout_s == 300
+    assert docker.construcciones == []
 
 
 def test_con_pom_y_gradle_se_prefiere_maven(proyecto_maven):

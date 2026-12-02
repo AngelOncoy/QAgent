@@ -226,6 +226,7 @@ function cargarDatosVistaPrevia(res) {
       const resuelto = e.resuelta !== false;
       return ({
       objetivo: resuelto ? (e.objetivo || '') : '',
+      no_admitido: e.no_admitido || null,
       metodo: e.metodo || null,
       ruta: resuelto ? (e.ruta || null) : null,
       manejador: e.manejador || '',
@@ -776,7 +777,7 @@ function textoDecisiones(valor){
 
 // Un endpoint solo es analizable si su ruta se pudo resolver: sin objetivo ("GET /ruta")
 // no hay nada que probar. Nunca se inventa una ruta.
-function endpointElegible(e){ return !!e.objetivo; }
+function endpointElegible(e){ return !!e.objetivo && !e.no_admitido; }
 function endpointsElegibles(m){ return (m.endpoints || []).filter(endpointElegible); }
 function endpointsIncluidos(m){ return endpointsElegibles(m).filter(e => e.inc); }
 
@@ -836,6 +837,11 @@ const filasEndpoints = () => MODULES.flatMap((m, mi) =>
 const funcionVisible = r => coincide(r.f.n, r.m.path);
 const endpointVisible = r => coincide(r.e.objetivo, r.e.ruta, r.e.manejador, r.m.path);
 
+function etiquetaEndpointNoDisponible(e){
+  if (e.no_admitido) return `<span class="etq-sin-doc etq-no-resuelta" data-tip="${escHtml(e.no_admitido)}" role="note">No admitido</span>`;
+  return '<span class="etq-sin-doc etq-no-resuelta" data-tip="Ruta sin resolver: no se podrá probar (su prefijo final no se conoce sin ejecutar la app)" role="note" aria-label="Ruta sin resolver. No se podrá probar">Ruta sin resolver</span>';
+}
+
 function renderEndpoints(){
   const filas = filasEndpoints().filter(endpointVisible);
   $('endpointTable').innerHTML = filas.map(({m, mi, e, ei}) => {
@@ -851,7 +857,7 @@ function renderEndpoints(){
     const detalle = `Función ${e.manejador ? escHtml(e.manejador) : '—'} · Estado ${estado}${e.status_code_declarado ? '' : ' (por defecto)'} · Respuesta ${respuesta} · ${tipErr} · ${escHtml(simula)}`;
     return `<tr class="${elegible ? '' : 'ep-no-resuelta'}">
       <td class="col-incl"><input type="checkbox" class="exp-caja" aria-label="Incluir endpoint: ${nombreEp}" ${e.inc && elegible ? 'checked' : ''} ${elegible ? '' : 'disabled'} title="${elegible ? '' : 'Ruta no disponible: no se puede probar'}" onchange="toggleEndpoint(${mi},${ei})"></td>
-      <td class="fn" title="${detalle}"><span class="endpoint-method">${e.metodo ? escHtml(e.metodo) : 'SIN MÉTODO'}</span> <span class="endpoint-route">${e.ruta ? escHtml(e.ruta) : 'Ruta no disponible'}</span>${tieneDocstring(e) === false ? etiquetaSinDocstring('endpoint') : ''}${elegible ? '' : '<span class="etq-sin-doc etq-no-resuelta" data-tip="Ruta sin resolver: no se podrá probar (su prefijo final no se conoce sin ejecutar la app)" role="note" aria-label="Ruta sin resolver. No se podrá probar">Ruta sin resolver</span>'}<div class="sub">${escHtml(m.path)}</div></td>
+      <td class="fn" title="${detalle}"><span class="endpoint-method">${e.metodo ? escHtml(e.metodo) : 'SIN MÉTODO'}</span> <span class="endpoint-route">${e.ruta ? escHtml(e.ruta) : 'Ruta no disponible'}</span>${tieneDocstring(e) === false ? etiquetaSinDocstring('endpoint') : ''}${elegible ? '' : etiquetaEndpointNoDisponible(e)}<div class="sub">${escHtml(m.path)}</div></td>
       <td>${textoComplejidad(e.br)}</td>
       <td>${textoDesdeUltimaVez(m)}</td>
       <td class="col-prof"><input type="checkbox" class="exp-caja" aria-label="Profundizar: ${nombreEp}" ${e.crit && elegible ? 'checked' : ''} ${elegible && e.inc ? '' : 'disabled'} title="${!elegible ? 'Ruta no disponible: no se puede probar' : e.inc ? 'Profundizar: solicita un análisis más exhaustivo del endpoint. Se aplica si activas Profundizar en la configuración de pruebas.' : 'Incluye el endpoint para poder profundizar en él.'}" onchange="toggleEndpointCrit(${mi},${ei})"></td>

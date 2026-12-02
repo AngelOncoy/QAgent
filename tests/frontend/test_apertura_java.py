@@ -15,7 +15,12 @@ FRONTEND = RAIZ / "src/qagent/frontend/componentes"
 
 
 @pytest.mark.parametrize(
-    "banco", ["bench_java", "bench_java/src/test/resources/spring"]
+    "banco",
+    [
+        "bench_java",
+        "bench_java/src/test/resources/spring",
+        "bench_java/src/test/resources/gradle",
+    ],
 )
 def test_abrir_y_seleccionar_java_desde_javascript(tmp_path: Path, banco: str) -> None:
     """El componente muestra Java, habilita Analizar y envía objetivos válidos al backend."""

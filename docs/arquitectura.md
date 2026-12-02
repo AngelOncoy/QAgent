@@ -666,7 +666,15 @@ flowchart TB
 |---|---|---|
 | `qagent-sandbox:base` | Python 3.11, pytest, pytest-cov, coverage, mutmut, httpx | `requirements.txt` → `pip install` · etiqueta `req-<hash>` |
 | `qagent-sandbox:node` | Node 26.13.0 (LTS), Vitest 5.0.5, @vitest/coverage-v8 5.0.5, Stryker 10.1.1 (+ vitest-runner), TypeScript 6.0.3 y dependency-cruiser 18.6.0 | `package.json` + lockfile del gestor (npm, pnpm o yarn, ADR-015 #272) y el `package.json` de cada workspace → instalación con `--ignore-scripts` en `/work/node_modules` · etiqueta `node-<hash>` |
-| `qagent-sandbox:java` | Temurin JDK 25.0.4, Maven 3.9.16, Gradle 9.8.2, JUnit 5.14.4, JaCoCo 0.8.16, PIT 1.30.1 (+ junit5-plugin 1.2.3) | `pom.xml` → `mvn dependency:go-offline` en `/opt/qagent/m2`; o `build.gradle(.kts)` (+ settings, `gradle.properties`, `libs.versions.toml`) → caché de solo lectura `GRADLE_RO_DEP_CACHE` · etiqueta `java-<hash>` |
+| `qagent-sandbox:java` | Temurin JDK 25.0.4, Maven 3.9.16, Gradle 9.8.2, JUnit 5.14.4, JaCoCo 0.8.16, PIT 1.30.1 (+ junit5-plugin 1.2.3) | Maven: preparación en `/opt/qagent/m2`. Gradle (#310): modelo y resolución estricta en contenedores no privilegiados; imagen de caché `java-gradle-<hash>` con copia privada por ejecución; compilación y JUnit offline. |
+
+Gradle usa el snapshot saneado completo para invalidar su caché, incluidos los
+scripts de módulos, fuentes, recursos, catálogos, locks y wrapper. Sus scripts se
+evalúan únicamente en Docker; el Dockerfile derivado solo copia la caché ya
+comprobada. Antes de IA se compila producción; los tests originales quedan fuera
+del source set propio. Versiones, perfiles y exclusiones: [Java con Gradle](java/gradle.md),
+[ADR-024](decisiones/ADR-024-ejecucion-java-gradle.md). Las mediciones de #169 que
+siguen son históricas y no representan el tiempo de una corrida Gradle completa.
 | `qagent-sandbox:navegador` | Imagen oficial Noble fijada en Playwright 1.64.1, Node 26.13.0 y Chrome for Testing 156.0.8078.80 | `package.json` + lockfile → dependencias en `/work/node_modules` · etiqueta `browser-<hash>`; nunca descarga paquetes o navegadores durante la corrida |
 
 La etiqueta de la derivada sale del hash de sus archivos de dependencias: mientras no cambien, se reutiliza entre corridas (igual que con `requirements.txt`), y la limpieza al abrir la app borra las `req-`, `node-`, `java-` y `browser-` sin uso en 30 días. El contexto de build solo lleva esos archivos, nunca el código del proyecto ni su `.env`. Las dependencias quedan fuera de `/work/proyecto` (Node las busca subiendo hasta `/work/node_modules`; Maven y Gradle las leen de su repositorio en `/opt/qagent`), así el montaje de la copia del proyecto no las tapa. En un monorepo JS, las dependencias de los workspaces se suben a `/work/node_modules` y los paquetes del propio monorepo quedan como enlaces a `/work/proyecto/<ruta>` (ADR-015). La imagen de Java se construye con un proyecto de calentamiento (`sandbox/java/calentamiento`) para que los plugins de JUnit 5, JaCoCo y PIT queden descargados y funcionen sin red.

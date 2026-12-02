@@ -1,5 +1,8 @@
 # EN-19 (#132) — Prototipo Java con Tree-sitter y JUnit 5
 
+> La ampliación Gradle de #310, sus versiones, flujo aislado y límites se describen
+> en [gradle.md](gradle.md). La evidencia histórica de esta página permanece intacta.
+
 > Los perfiles actuales, la presentación de evidencia y las opciones compatibles
 > con Java se describen en [perfiles-resultados.md](perfiles-resultados.md) (#262).
 > La corrección del almacenamiento en rutas largas de Windows (#268) se describe

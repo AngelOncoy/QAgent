@@ -187,7 +187,10 @@ def test_los_textos_del_proyecto_se_escapan() -> None:
 
 
 def test_un_endpoint_sin_ruta_no_se_puede_incluir() -> None:
-    assert "function endpointElegible(e){ return !!e.objetivo; }" in VISTA_JS
+    assert (
+        "function endpointElegible(e){ return !!e.objetivo && !e.no_admitido; }"
+        in VISTA_JS
+    )
     assert "Ruta no disponible: no se puede probar" in VISTA_JS
     assert "ep-no-resuelta" in VISTA_JS
 

@@ -315,6 +315,8 @@ def ejecutar_corrida(
             adaptador.recursos_corrida(ruta, cancelado)
         )
         preparacion_proyecto = adaptador.comprobar_preparacion(ruta)
+        if motivo := adaptador.motivo_perfil_no_admitido(ruta, perfil):
+            preparacion_proyecto = {"compatible": False, "mensaje": motivo}
         if not preparacion_proyecto["compatible"]:
             resumen.estado = FALLO
             resumen.tipo_terminacion = "detenida_error"

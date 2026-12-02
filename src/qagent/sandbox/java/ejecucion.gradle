@@ -1,0 +1,116 @@
+// #310. Solo se carga dentro de Docker, sobre copias desechables.
+import groovy.json.JsonSlurper
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.tasks.testing.Test
+import org.gradle.testing.jacoco.tasks.JacocoReport
+
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def base = root.projectDir.canonicalFile.toPath()
+    root.allprojects.each { modulo ->
+        def directorio = modulo.projectDir.canonicalFile.toPath()
+        def salida = modulo.layout.buildDirectory.get().asFile.canonicalFile.toPath()
+        if (!directorio.startsWith(base) || salida != directorio.resolve('build') ||
+            root.allprojects.any { it.projectDir.canonicalFile.toPath().startsWith(salida) }) {
+            throw new GradleException('QAGENT_GRADLE: directorio de salida no admitido')
+        }
+        modulo.tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+            doFirst { println(name == 'compileQagentGeneratedJava' ? 'QAGENT_JAVA_ETAPA=prueba' : 'QAGENT_JAVA_ETAPA=proyecto') }
+        }
+        modulo.configurations.configureEach {
+            resolutionStrategy.failOnDynamicVersions()
+            resolutionStrategy.failOnChangingVersions()
+        }
+    }
+    def inputs = new File(System.getProperty('qagent.inputs', '/work/tests'))
+    def seleccion = new JsonSlurper().parse(new File(inputs, 'seleccion.json'))
+    def p = seleccion.proyecto ? root.findProject(seleccion.proyecto) : root.allprojects.find {
+        it.projectDir.canonicalFile == new File(root.projectDir, seleccion.directorio).canonicalFile
+    }
+    if (p == null || !p.plugins.hasPlugin('java')) {
+        throw new GradleException('QAGENT_GRADLE: módulo Java no encontrado')
+    }
+    ['qagentResolve', 'qagentCompile', 'qagentTest', 'qagentReport'].each { nombre ->
+        if (p.tasks.findByName(nombre) != null) {
+            throw new GradleException('QAGENT_GRADLE: nombre reservado')
+        }
+    }
+    if (p.sourceSets.findByName('qagentGenerated') != null) {
+        throw new GradleException('QAGENT_GRADLE: source set reservado')
+    }
+    // Herramientas propias disponibles en la imagen; repositorios originales intactos.
+    p.repositories.maven { url = p.uri('/opt/qagent/m2') }
+    def harness = p.configurations.detachedConfiguration(
+        p.dependencies.create("org.junit.jupiter:junit-jupiter:${seleccion.junit}"),
+        p.dependencies.create("org.junit.platform:junit-platform-launcher:${seleccion.platform}")
+    )
+    p.pluginManager.apply('jacoco')
+    p.jacoco.toolVersion = seleccion.jacoco
+    def main = p.sourceSets.main
+    def generated = p.sourceSets.create('qagentGenerated') {
+        java.setSrcDirs([new File(inputs, 'generated')])
+        resources.setSrcDirs([])
+        compileClasspath = main.output + main.compileClasspath + harness
+        runtimeClasspath = output + main.output + main.runtimeClasspath + harness
+    }
+    def prueba = p.tasks.register('qagentTest', Test) {
+        doFirst { println('QAGENT_JAVA_ETAPA=ejecucion') }
+        testClassesDirs = generated.output.classesDirs
+        classpath = generated.runtimeClasspath
+        useJUnitPlatform()
+        filter { includeTestsMatching(seleccion.clase) }
+        failOnNoDiscoveredTests = true
+        reports.junitXml.outputLocation = p.layout.dir(p.provider { new File('/out/junit-results') })
+        reports.html.required = false
+        jacoco.destinationFile = new File('/out/jacoco.exec')
+    }
+    def informe = p.tasks.register('qagentReport', JacocoReport) {
+        doFirst { println('QAGENT_JAVA_ETAPA=cobertura') }
+        executionData(new File('/out/jacoco.exec'))
+        sourceSets(main)
+        reports {
+            xml.required = true
+            xml.outputLocation = new File('/out/jacoco.xml')
+            html.required = false
+            csv.required = false
+        }
+    }
+    prueba.configure { finalizedBy(informe) }
+    p.tasks.register('qagentCompile') { dependsOn(main.classesTaskName) }
+    p.tasks.register('qagentResolve') {
+        doLast {
+            root.allprojects.each { modulo ->
+                if (modulo.plugins.hasPlugin('java')) {
+                    ['compileClasspath', 'runtimeClasspath'].each { nombre ->
+                        def config = modulo.configurations.getByName(nombre)
+                        config.incoming.artifactView {
+                            componentFilter { it instanceof ModuleComponentIdentifier }
+                        }.files.files
+                    }
+                }
+            }
+            harness.resolve()
+            p.configurations.jacocoAgent.resolve()
+            p.configurations.jacocoAnt.resolve()
+        }
+    }
+    if (seleccion.fase) {
+        if (!(seleccion.fase in ['qagentCompile', 'qagentTest']) || root.tasks.findByName('qagentRun') != null) {
+            throw new GradleException('QAGENT_GRADLE: fase reservada inválida')
+        }
+        root.tasks.register('qagentRun') { dependsOn(p.tasks.named(seleccion.fase)) }
+    }
+    gradle.taskGraph.whenReady { grafo ->
+        def permitidas = ['compileJava', 'processResources', 'classes', 'jar'] as Set
+        def propias = ['compileQagentGeneratedJava', 'processQagentGeneratedResources',
+                       'qagentGeneratedClasses', 'qagentTest', 'qagentReport',
+                       'qagentCompile', 'qagentResolve'] as Set
+        grafo.allTasks.each { tarea ->
+            if (!(permitidas.contains(tarea.name) || (seleccion.fase && tarea.path == ':qagentRun') ||
+                  (tarea.project == p && propias.contains(tarea.name))) ||
+                (tarea instanceof Test && tarea != prueba.get())) {
+                throw new GradleException('QAGENT_GRADLE: tarea adicional no admitida')
+            }
+        }
+    }
+}

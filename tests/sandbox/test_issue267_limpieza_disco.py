@@ -415,7 +415,9 @@ def test_la_limpieza_completa_hace_todos_los_pasos_y_olvida_lo_borrado(
 
 def test_sin_limites_configurados_no_se_aplica_el_tope(
     tmp_path: Path,
+    monkeypatch,
 ):
+    monkeypatch.setattr(limpieza.time, "time", lambda: AHORA)
     cliente = _cliente([_base(), _derivada("req-aaaaaaaaaaaa", 1, propio_gb=50)])
 
     resultado = limpieza.limpiar_al_iniciar(

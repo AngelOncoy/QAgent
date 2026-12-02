@@ -342,6 +342,14 @@ class JavaAdapter(AdaptadorEnDesarrollo):
     ) -> ResultadoConstruccion:
         """Compila los módulos elegidos en Docker sin gastar IA (#305)."""
         from qagent.lenguajes.java_construccion import comprobar_construccion
+        from qagent.sandbox.gradle import seleccionar_gestor
+
+        if seleccionar_gestor(raiz) == "gradle":
+            from qagent.lenguajes.java_gradle_app import (
+                comprobar_construccion as gradle,
+            )
+
+            return gradle(raiz, imagen, modulos, limites, cancelado=cancelado)
 
         return comprobar_construccion(
             raiz, imagen, modulos, limites, cancelado=cancelado
@@ -445,7 +453,12 @@ class JavaAdapter(AdaptadorEnDesarrollo):
         Usa las pruebas críticas aprobadas y los límites Java del orquestador.
         Las configuraciones propias se conservan y los fallos quedan sin score.
         """
+        from qagent.sandbox.gradle import seleccionar_gestor
         from qagent.sandbox.pit_ejecucion import ejecutar_pit
+
+        raiz = opciones.get("ruta_proyecto") or (args[1] if len(args) > 1 else None)
+        if raiz is not None and seleccionar_gestor(Path(raiz)) == "gradle":
+            raise ValueError("La mutación PIT en Gradle aún no está admitida.")
 
         return ejecutar_pit(*args, **opciones)
 
@@ -458,9 +471,26 @@ class JavaAdapter(AdaptadorEnDesarrollo):
 
     def comprobar_preparacion(self, raiz: Path) -> dict[str, Any]:
         """Comprueba descriptores y límites Maven antes de gastar tokens (#290)."""
+        from qagent.sandbox.gradle import seleccionar_gestor
         from qagent.sandbox.maven import comprobar_preparacion
 
+        try:
+            if seleccionar_gestor(raiz) == "gradle":
+                from qagent.sandbox.gradle import comprobar_preparacion as gradle
+
+                return gradle(raiz)
+        except (OSError, ValueError) as error:
+            return {"compatible": False, "mensaje": str(error)}
+
         return comprobar_preparacion(raiz)
+
+    def motivo_perfil_no_admitido(self, raiz: Path, perfil: str) -> str | None:
+        """No ofrece mutación Gradle antes de haberla implementado y validado."""
+        from qagent.sandbox.gradle import seleccionar_gestor
+
+        if perfil in {"deep", "reg_deep"} and seleccionar_gestor(raiz) == "gradle":
+            return "La mutación PIT en Gradle aún no está admitida. Elige Humo, Estándar o Regresión sin profundizar."
+        return None
 
     def preparador_sandbox(
         self, modulo: str | None = None
@@ -613,7 +643,7 @@ class JavaAdapter(AdaptadorEnDesarrollo):
         """Omite endpoints Spring sin estado o validación declarativa verificable."""
         from qagent.lenguajes.java_spring_planificacion import motivo_no_planificable
 
-        return motivo_no_planificable(endpoint)
+        return endpoint.get("no_admitido") or motivo_no_planificable(endpoint)
 
     def aplicacion_de_endpoint(self, endpoint: dict[str, Any], principal: str) -> str:
         """Selecciona la clase concreta incluso con varios controladores en un archivo."""
@@ -636,6 +666,12 @@ class JavaAdapter(AdaptadorEnDesarrollo):
     ) -> list[PlanArquitectura]:
         """Traduce reglas comunes a un verificador ArchUnit aislado."""
         from qagent.arquitectura.traduccion import traducir_java
+        from qagent.sandbox.gradle import seleccionar_gestor
+
+        if seleccionar_gestor(raiz) == "gradle":
+            raise ValueError(
+                "Las pruebas de arquitectura Gradle aún no están admitidas."
+            )
 
         return traducir_java(reglas, raiz)
 
@@ -769,6 +805,14 @@ class JavaAdapter(AdaptadorEnDesarrollo):
             )
             arboles[relativa] = arbol.root_node
         agregar_llamadas(modulos, arboles)
+        from qagent.sandbox.gradle import seleccionar_gestor
+
+        if seleccionar_gestor(carpeta) == "gradle":
+            for modulo in modulos:
+                for endpoint in modulo["endpoints"]:
+                    endpoint["no_admitido"] = (
+                        "Los endpoints Spring con Gradle aún no están admitidos."
+                    )
         _clasificar_dependencias(carpeta, modulos)
         # #306: restricciones del DTO @Valid, aunque esté en otro archivo.
         from qagent.lenguajes.java_spring_validacion import enlazar_validacion

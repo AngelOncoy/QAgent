@@ -178,6 +178,11 @@ async function exportarInformeArquitectura(runId){
 }
 
 function renderCompatibilidadPruebas(){
+  const arquitectura = $('prepArqVerificar');
+  if (arquitectura) {
+    arquitectura.disabled = !capacidadProyecto('arquitectura');
+    arquitectura.title = arquitectura.disabled ? 'Arquitectura no está disponible para este gestor de construcción.' : '';
+  }
   const noCompatible = typeof PROYECTO_E2E_DISPONIBLE !== 'undefined' && PROYECTO_E2E_DISPONIBLE === false;
   for (const id of ['prepE2EDetectar', 'prepE2EEjecutar']) {
     const boton = $(id);
@@ -329,6 +334,7 @@ const MODOS_PREPARAR = [
   {k:'fondo',   cajas:['blanca'],         t:'Análisis a fondo de críticas', d:'Busca casos límite y mide la fortaleza de las pruebas. Tarda más.'},
 ];
 function renderRegresionProfunda(repetibles){
+  if (!capacidadProyecto('mutacion')) return '<p class="prep-desc">La mutación no está disponible para este gestor de construcción.</p>';
   const datosListos = PRUEBAS_REPETIBLES instanceof Set;
   const deshabilitada = !HAS_PRIOR_RUN || !datosListos || repetibles === 0;
   const motivo = !HAS_PRIOR_RUN
@@ -351,7 +357,7 @@ function renderRegresionProfunda(repetibles){
 function renderModosPreparar(repetibles = criticasRepetibles()){
   const {modo} = eleccionPruebas;
   // issue 246: cada pestaña ofrece solo las opciones que tocan ese tipo de caja; lo elegido no cambia.
-  const ofrecidas = MODOS_PREPARAR.filter(o => cajaActiva === 'todas' || o.cajas.includes(cajaActiva));
+  const ofrecidas = MODOS_PREPARAR.filter(o => (o.k !== 'fondo' || capacidadProyecto('mutacion')) && (cajaActiva === 'todas' || o.cajas.includes(cajaActiva)));
   const elegidaOculta = MODOS_PREPARAR.find(o => o.k === modo && !ofrecidas.includes(o));
   const nota = elegidaOculta
     ? `<p class="prep-desc prep-modo-oculto">Tienes elegida «${elegidaOculta.t}», que está en otra pestaña. Mira «Todas» para verla.</p>` : '';
@@ -603,6 +609,7 @@ function accionPrincipalPreparar(){
 }
 
 function calc(){
+  ajustarCapacidadesProyecto();
   renderCompatibilidadPruebas();
   cargarReglasArquitectura();
   if (eleccionPruebas.modo === 'repetir' && !HAS_PRIOR_RUN) eleccionPruebas.modo = 'nuevas';
@@ -655,4 +662,14 @@ function calc(){
     : 'La selección de objetivos se conserva en este proyecto. Puedes ajustar las opciones o iniciar la corrida.';
 
   renderDetallesCorrida(e, bloqueado, prioritarias, epsPrioritarios);
+}
+
+function capacidadProyecto(nombre){
+  return typeof PROYECTO_PREPARACION === 'undefined' || !PROYECTO_PREPARACION || !PROYECTO_PREPARACION.capacidades || PROYECTO_PREPARACION.capacidades[nombre] !== false;
+}
+
+function ajustarCapacidadesProyecto(){
+  if (capacidadProyecto('mutacion')) return;
+  if (eleccionPruebas.modo === 'fondo') eleccionPruebas.modo = 'nuevas';
+  eleccionPruebas.profundizarRepetir = false;
 }
