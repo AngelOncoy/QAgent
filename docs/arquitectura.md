@@ -673,7 +673,7 @@ scripts de módulos, fuentes, recursos, catálogos, locks y wrapper. Sus scripts
 evalúan únicamente en Docker; el Dockerfile derivado solo copia la caché ya
 comprobada. Antes de IA se compila producción; los tests originales quedan fuera
 del source set propio. Versiones, perfiles y exclusiones: [Java con Gradle](java/gradle.md),
-[ADR-024](decisiones/ADR-024-ejecucion-java-gradle.md). Las mediciones de #169 que
+[ADR-026](decisiones/ADR-026-ejecucion-java-gradle.md). Las mediciones de #169 que
 siguen son históricas y no representan el tiempo de una corrida Gradle completa.
 | `qagent-sandbox:navegador` | Imagen oficial Noble fijada en Playwright 1.64.1, Node 26.13.0 y Chrome for Testing 156.0.8078.80 | `package.json` + lockfile → dependencias en `/work/node_modules` · etiqueta `browser-<hash>`; nunca descarga paquetes o navegadores durante la corrida |
 
