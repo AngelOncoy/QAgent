@@ -31,6 +31,10 @@ CARPETA_RUNS = Path(".qagent") / "runs"
 ARCHIVO_DETALLE = "detalle.json"
 #: Explicaciones de los hallazgos (HU-32); nunca van dentro de results.json.
 ARCHIVO_EXPLICACIONES = "explicaciones.json"
+#: Por qué cada objetivo terminó como terminó en la planificación (#322).
+ARCHIVO_PLANIFICACION = "planificacion.json"
+#: Objetivos que se guardan en planificacion.json; el resto solo cuenta en el resumen.
+MAX_OBJETIVOS_PLANIFICACION = 5000
 #: Mínimo de cobertura si la corrida no trae metas (meta de la carta, ADR-001).
 COBERTURA_MINIMA = 60.0
 #: Meta de Mutation Score de las funciones críticas (ADR-001).
@@ -76,6 +80,8 @@ class RutasCorrida:
     results: Path
     #: Contrato, último test y traza de cada función, para el Reporte (HU-21).
     detalle: Path | None = None
+    #: Decisiones del Planner por objetivo (#322).
+    planificacion: Path | None = None
 
 
 def nuevo_run_id(ahora: datetime | None = None) -> str:
@@ -181,6 +187,8 @@ def escribir_corrida(
     contracts.validar(contracts.RUN_LOG, results)
     detalle = construir_detalle(run_id, resultados)
     contracts.validar(contracts.DETALLE, detalle)
+    planificacion = construir_planificacion(run_id, resultados)
+    contracts.validar(contracts.PLANIFICACION_V1, planificacion)
 
     carpeta = Path(raiz_proyecto) / CARPETA_RUNS / run_id
     carpeta.mkdir(parents=True, exist_ok=True)
@@ -190,10 +198,12 @@ def escribir_corrida(
         carpeta / "log.json",
         carpeta / "results.json",
         carpeta / ARCHIVO_DETALLE,
+        carpeta / ARCHIVO_PLANIFICACION,
     )
     _escribir_json(rutas.log, log)
     _escribir_json(rutas.results, results)
     _escribir_json(rutas.detalle, detalle)
+    _escribir_json(rutas.planificacion, planificacion)
     return rutas
 
 
@@ -251,6 +261,47 @@ def escribir_explicaciones(carpeta: str | Path, datos: dict[str, Any]) -> Path:
     ruta = Path(carpeta) / ARCHIVO_EXPLICACIONES
     _escribir_json(ruta, datos)
     return ruta
+
+
+def construir_planificacion(
+    run_id: str, resultados: Sequence[ResultadoCorrida]
+) -> dict[str, Any]:
+    """Contenido de planificacion.json: por qué cada objetivo terminó así (#322).
+
+    Junta la traza del Planner de cada módulo. Solo motivos y referencias, nunca
+    código del usuario ni respuestas de la IA. Si la corrida es enorme, guarda los
+    primeros `MAX_OBJETIVOS_PLANIFICACION` objetivos y el resumen los cuenta todos.
+    """
+    todos = [
+        {"modulo": resultado.modulo, **observacion}
+        for resultado in resultados
+        for observacion in getattr(resultado, "observaciones", None) or []
+    ]
+    omisiones: dict[str, int] = {}
+    for objetivo in todos:
+        if objetivo["resultado"] == "omitida":
+            codigo = objetivo["omision"]["codigo"]
+            omisiones[codigo] = omisiones.get(codigo, 0) + 1
+    resumen: dict[str, Any] = {
+        "objetivos_omitidos": sum(o["resultado"] == "omitida" for o in todos),
+        "objetivos_con_descartes": sum(bool(o["descartes"]) for o in todos),
+        "casos_descartados": sum(len(o["descartes"]) for o in todos),
+        "topes_inferencia": sum(
+            bool(o.get("inferencia", {}).get("tope"))
+            or o.get("inferencia", {}).get("resultado") == "tope_funciones"
+            for o in todos
+        ),
+        "omisiones": omisiones,
+    }
+    if len(todos) > MAX_OBJETIVOS_PLANIFICACION:
+        resumen["recortado"] = True
+    return {
+        "version": "1",
+        "tipo": "planificacion",
+        "run_id": run_id,
+        "objetivos": todos[:MAX_OBJETIVOS_PLANIFICACION],
+        "resumen": resumen,
+    }
 
 
 def construir_detalle(

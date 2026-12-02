@@ -165,6 +165,7 @@ def test_escribe_en_qagent_runs_run_id(tmp_path: Path, precios) -> None:
     assert sorted(p.name for p in rutas.carpeta.iterdir()) == [
         "detalle.json",
         "log.json",
+        "planificacion.json",  # #322: por qué cada objetivo terminó así
         "results.json",
     ]
     assert leer(rutas.log)["run_id"] == leer(rutas.results)["run_id"] == rutas.run_id
