@@ -33,6 +33,8 @@ MAX_LLAMADORES = 3
 MAX_TESTS = 3
 MAX_DEPENDENCIAS = 8
 MAX_ARCHIVOS_DE_PRUEBA = 300
+#: Tope de nombres listados (sin leerlos) para encontrar el test homónimo de un módulo.
+MAX_RUTAS_DE_PRUEBA = 20_000
 MAX_BYTES_ARCHIVO = 200_000
 MAX_CARACTERES_TEST = 1200
 MAX_LINEAS_LLAMADA = 3
@@ -115,7 +117,16 @@ def indice_llamadores(modulos: list[dict[str, Any]]) -> dict[str, list[str]]:
 # Tests existentes
 # --------------------------------------------------------------------------- #
 def _archivos_de_prueba(raiz: Path) -> list[Path]:
-    """``test_*.py`` y ``*_test.py`` del proyecto (las carpetas ocultas se saltan)."""
+    """Los primeros ``MAX_ARCHIVOS_DE_PRUEBA`` tests del proyecto, en orden estable."""
+    return _listar_archivos_de_prueba(raiz)[:MAX_ARCHIVOS_DE_PRUEBA]
+
+
+def _listar_archivos_de_prueba(raiz: Path) -> list[Path]:
+    """``test_*.py`` y ``*_test.py`` del proyecto, sin leerlos (las ocultas se saltan).
+
+    Solo lista nombres, así que admite un tope mucho mayor que el de lectura: sirve
+    para encontrar el test homónimo de un módulo aunque quede lejos en el orden.
+    """
     encontrados: list[Path] = []
     for carpeta, subcarpetas, archivos in os.walk(raiz, followlinks=False):
         subcarpetas[:] = sorted(
@@ -130,16 +141,34 @@ def _archivos_de_prueba(raiz: Path) -> list[Path]:
                 archivo.startswith("test_") or archivo.endswith("_test.py")
             ):
                 encontrados.append(Path(carpeta) / archivo)
-        if len(encontrados) >= MAX_ARCHIVOS_DE_PRUEBA:
+        if len(encontrados) >= MAX_RUTAS_DE_PRUEBA:
             break
-    return encontrados[:MAX_ARCHIVOS_DE_PRUEBA]
+    return encontrados[:MAX_RUTAS_DE_PRUEBA]
 
 
-def indice_de_tests(raiz: str | Path) -> dict[str, list[tuple[str, str]]]:
-    """Nombre mencionado → ``(ruta::test, código)`` de los tests que lo usan."""
+def nombres_homonimos(modulo: str) -> frozenset[str]:
+    """Nombres de archivo de test que corresponden a un módulo (`calc.py`).
+
+    ``test_calc.py`` y ``calc_test.py``; para un ``__init__.py`` se usa el nombre de
+    su paquete.
+    """
+    ruta = Path(modulo)
+    base = ruta.parent.name if ruta.stem == "__init__" else ruta.stem
+    if not base:
+        return frozenset()
+    return frozenset({f"test_{base}.py", f"{base}_test.py"})
+
+
+def indice_de_tests(
+    raiz: str | Path, archivos: list[Path] | None = None
+) -> dict[str, list[tuple[str, str]]]:
+    """Nombre mencionado → ``(ruta::test, código)`` de los tests que lo usan.
+
+    Sin ``archivos`` indexa los primeros ``MAX_ARCHIVOS_DE_PRUEBA`` del proyecto.
+    """
     base = Path(raiz)
     indice: dict[str, list[tuple[str, str]]] = {}
-    for archivo in _archivos_de_prueba(base):
+    for archivo in _archivos_de_prueba(base) if archivos is None else archivos:
         try:
             if archivo.stat().st_size > MAX_BYTES_ARCHIVO:
                 continue
@@ -182,6 +211,8 @@ class ProveedorInferencia:
         self.max_caracteres = max_caracteres
         self._llamadores: dict[str, list[str]] | None = None
         self._tests: dict[str, list[tuple[str, str]]] | None = None
+        self._rutas_de_prueba: list[Path] | None = None
+        self._homonimos: dict[str, dict[str, list[tuple[str, str]]]] = {}
 
     def contexto(self, modulo: str, nombre: str) -> ContextoInferencia | None:
         """Contexto de ``nombre`` en ``modulo``; None si no se puede leer el código."""
@@ -196,7 +227,7 @@ class ProveedorInferencia:
             codigo=base.codigo[:tope],
             dependencias=dependencias,
             llamadores=self._llamadores_de(modulo, nombre, tope // 4),
-            tests=self._tests_de(nombre, tope // 3),
+            tests=self._tests_de(nombre, tope // 3, modulo),
             simbolos=simbolos,
         )
 
@@ -253,12 +284,29 @@ class ProveedorInferencia:
             return ""
         return "\n".join([lineas[0].strip(), *llamadas])
 
-    def _tests_de(self, nombre: str, tope: int) -> tuple[tuple[str, str], ...]:
+    def _tests_homonimos(self, modulo: str) -> dict[str, list[tuple[str, str]]]:
+        """Índice de los tests con el nombre del módulo (`test_calc.py`), aunque
+        queden fuera del tope del barrido general."""
+        if modulo not in self._homonimos:
+            if self._rutas_de_prueba is None:
+                self._rutas_de_prueba = _listar_archivos_de_prueba(self.raiz)
+            nombres = nombres_homonimos(modulo)
+            archivos = [r for r in self._rutas_de_prueba if r.name in nombres]
+            self._homonimos[modulo] = indice_de_tests(self.raiz, archivos[:MAX_TESTS])
+        return self._homonimos[modulo]
+
+    def _tests_de(
+        self, nombre: str, tope: int, modulo: str | None = None
+    ) -> tuple[tuple[str, str], ...]:
         if self._tests is None:
             self._tests = indice_de_tests(self.raiz)
+        candidatos = list(self._tests.get(nombre, []))
+        if modulo is not None:
+            propios = self._tests_homonimos(modulo).get(nombre, [])
+            candidatos = propios + [c for c in candidatos if c not in propios]
         resultado: list[tuple[str, str]] = []
         usado = 0
-        for referencia, codigo in self._tests.get(nombre, [])[:MAX_TESTS]:
+        for referencia, codigo in candidatos[:MAX_TESTS]:
             if usado + len(codigo) > tope:
                 continue
             usado += len(codigo)
