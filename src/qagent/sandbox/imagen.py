@@ -212,27 +212,6 @@ def _dockerfile_maven(base: str, archivos: Mapping[str, bytes]) -> str:
     )
 
 
-def _dockerfile_gradle(base: str, archivos: Mapping[str, bytes]) -> str:
-    """Dependencias de Gradle en una caché de solo lectura (`GRADLE_RO_DEP_CACHE`).
-
-    Gradle no tiene `go-offline`: `java/resolver.gradle` resuelve todas las
-    configuraciones. La caché se copia sin sus archivos de bloqueo, como pide Gradle.
-    """
-    return (
-        f"FROM {base}\n"
-        "USER root\n"
-        f"{_copiar(archivos)}"
-        f"RUN cd {_CARPETA_DEPENDENCIAS} \\\n"
-        "    && GRADLE_USER_HOME=/tmp/qagent-gradle gradle --quiet \\\n"
-        "       --init-script /opt/qagent/java/resolver.gradle qagentResolverDependencias \\\n"
-        "    && cp -r /tmp/qagent-gradle/caches/modules-2 /opt/qagent/gradle-ro/ \\\n"
-        "    && find /opt/qagent/gradle-ro -name '*.lock' -delete \\\n"
-        "    && rm -f /opt/qagent/gradle-ro/modules-2/gc.properties \\\n"
-        f"    && cd / && rm -rf {_CARPETA_DEPENDENCIAS} /tmp/qagent-gradle\n"
-        "USER sandbox\n"
-    )
-
-
 RECETAS: dict[str, RecetaImagen] = {
     IMAGEN_BASE: RecetaImagen(
         imagen=IMAGEN_BASE,
@@ -276,17 +255,6 @@ RECETAS: dict[str, RecetaImagen] = {
                 maven.recolectar_archivos,
                 explicar_fallo=maven.explicar_fallo,
                 preparar_contexto=maven.contexto_dependencias,
-            ),
-            Dependencias(
-                "build.gradle",
-                ("build.gradle", "build.gradle.kts"),
-                (
-                    "settings.gradle",
-                    "settings.gradle.kts",
-                    "gradle.properties",
-                    "gradle/libs.versions.toml",
-                ),
-                _dockerfile_gradle,
             ),
         ),
     ),
@@ -521,6 +489,23 @@ def preparar_imagen(
             "Constrúyela con construir_imagen_base()."
         )
 
+    if receta.imagen == IMAGEN_JAVA:
+        from qagent.sandbox.gradle import seleccionar_gestor
+
+        if seleccionar_gestor(Path(ruta_proyecto)) == "gradle":
+            from qagent.config import cargar_configuracion
+            from qagent.sandbox.gradle_cache import preparar_imagen_gradle
+
+            try:
+                return preparar_imagen_gradle(
+                    Path(ruta_proyecto),
+                    cliente,
+                    cargar_configuracion(simulado=True).config.limites_sandbox("java"),
+                    avanzar,
+                )
+            except ValueError as error:
+                raise ErrorConstruccionImagen(str(error)) from error
+
     encontrada = _buscar_dependencias(Path(ruta_proyecto).resolve(), receta)
     if encontrada is None:
         return receta.imagen
@@ -590,6 +575,13 @@ def construccion_pendiente(
     cliente = cliente or obtener_cliente()
     if not _imagen_existe(cliente, receta.imagen):
         return True
+    if receta.imagen == IMAGEN_JAVA:
+        from qagent.sandbox.gradle import seleccionar_gestor
+
+        if seleccionar_gestor(Path(ruta_proyecto)) == "gradle":
+            # La caché depende del snapshot completo, no solo del descriptor.
+            # La admisión efectiva se realiza después en Docker.
+            return True
     encontrada = _buscar_dependencias(Path(ruta_proyecto).resolve(), receta)
     if encontrada is None:
         return False

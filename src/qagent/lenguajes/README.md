@@ -26,7 +26,7 @@ concreto. Decisión completa en `docs/decisiones/ADR-007-adaptadores-por-lenguaj
 | `javascript_componentes.py` | Framework de interfaz desde `package.json` y componentes React: funciones PascalCase que devuelven JSX, props tipadas (TS o JSDoc), opcionales, defectos y eventos (#171) | Completo |
 | `javascript_componentes_planificacion.py` | Prompt del Planner y oráculo de los casos de componentes: render, visibles, ausentes y llamadas respaldados por tipos o JSDoc (#171) | Completo |
 | `javascript_componentes_generacion.py` | Plantilla Testing Library con jsdom (`generado.test.tsx`/`.jsx`) y oráculo de la prueba: consultas por rol o texto, sin selectores CSS ni instantáneas (#171) | Completo |
-| `java.py` | `JavaAdapter` | Unitarias Maven/JUnit 5 y endpoints Spring MVC con MockMvc, guardrail y JaCoCo en sandbox (#181, #184, #182, #183); Gradle queda fuera. |
+| `java.py` | `JavaAdapter` | Unitarias Maven y Gradle/JUnit 5, guardrail y JaCoCo en sandbox. Spring MVC/MockMvc y PIT requieren Maven. Alcance Gradle: [documentación](../../../docs/java/gradle.md) (#310). |
 
 ## Uso
 

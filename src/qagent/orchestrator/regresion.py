@@ -490,6 +490,8 @@ def ejecutar_regresion(
             adaptador = adaptador_de_contrato(contrato)
             if imagen is None:
                 preparacion = adaptador.comprobar_preparacion(raiz)
+                if motivo := adaptador.motivo_perfil_no_admitido(raiz, perfil):
+                    preparacion = {"compatible": False, "mensaje": motivo}
                 if not preparacion["compatible"]:
                     raise ValueError(preparacion["mensaje"])
                 emitir("Preparando sandbox Docker sin red; no se llamara a ninguna IA")

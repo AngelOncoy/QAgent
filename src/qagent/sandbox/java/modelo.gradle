@@ -1,0 +1,45 @@
+// #310: se evalúa exclusivamente dentro del sandbox; nunca en el host.
+import groovy.json.JsonOutput
+import org.gradle.api.plugins.JavaPluginExtension
+
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def base = root.projectDir.canonicalFile.toPath()
+    def relativa = { File archivo ->
+        def ruta = archivo.canonicalFile.toPath()
+        if (!ruta.startsWith(base)) {
+            throw new GradleException('QAGENT_GRADLE: ruta fuera del proyecto')
+        }
+        def texto = base.relativize(ruta).toString().replace('\\', '/')
+        texto ?: '.'
+    }
+    if (!gradle.includedBuilds.empty || new File(root.projectDir, 'buildSrc').exists()) {
+        throw new GradleException('QAGENT_GRADLE: builds compuestos o buildSrc no admitidos')
+    }
+    if (root.tasks.findByName('qagentModelo') != null) {
+        throw new GradleException('QAGENT_GRADLE: nombre de tarea reservado')
+    }
+    def tarea = root.tasks.register('qagentModelo') {
+        doLast {
+            def proyectos = root.allprojects.collect { p ->
+                def java = p.extensions.findByType(JavaPluginExtension)
+                def main = java == null ? null : p.sourceSets.findByName('main')
+                [ruta: p.path, directorio: relativa(p.projectDir),
+                 java: java != null,
+                 fuentes: main == null ? [] : main.java.srcDirs.collect { relativa(it) }.sort(),
+                 recursos: main == null ? [] : main.resources.srcDirs.collect { relativa(it) }.sort(),
+                 toolchain: java?.toolchain?.languageVersion?.orNull?.asInt(),
+                 release: java == null ? null : p.tasks.named('compileJava').get().options.release.orNull,
+                 plugins: p.plugins.collect { it.class.name }.sort()]
+            }
+            new File('/out/gradle-modelo.json').text = JsonOutput.toJson([
+                version: 1, gradle: gradle.gradleVersion, proyectos: proyectos
+            ])
+        }
+    }
+    gradle.taskGraph.whenReady { grafo ->
+        if (grafo.allTasks*.path != [tarea.get().path]) {
+            throw new GradleException('QAGENT_GRADLE: tareas adicionales no admitidas al inspeccionar')
+        }
+    }
+}

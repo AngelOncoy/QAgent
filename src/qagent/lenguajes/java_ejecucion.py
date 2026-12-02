@@ -41,6 +41,9 @@ def comando_java(modulo: str) -> list[str]:
         raise ValueError("La receta Java no declara una versión JaCoCo válida.")
     script = f"""set -u
 cd /work/proyecto || exit $?
+if [ ! -f /work/proyecto/pom.xml ] && [ -f /work/proyecto/.qagent-gradle-run/ejecutar.sh ]; then
+  exec sh /work/proyecto/.qagent-gradle-run/ejecutar.sh
+fi
 case "$1" in
   src/main/java/*) seleccion=. ;;
   *) seleccion="${{1%/src/main/java/*}}" ;;
@@ -110,6 +113,15 @@ def preparar_java(copia: Path, pruebas: Path, modulo: str | None = None) -> None
     con agregación requieren la selección explícita para no adivinar el módulo.
     El modelo Maven se resuelve después dentro de Docker, nunca en el anfitrión.
     """
+    from qagent.sandbox.gradle import seleccionar_gestor
+
+    if seleccionar_gestor(copia) == "gradle":
+        from qagent.lenguajes.java_gradle_app import preparar_copia
+
+        if not modulo:
+            raise ErrorPreparacionSandbox("Gradle requiere la fuente seleccionada.")
+        preparar_copia(copia, pruebas, modulo)
+        return
     try:
         proyecto = inspeccionar(copia)
         carpeta = separar_fuente(modulo)[0] if modulo else ""
@@ -415,7 +427,14 @@ def recoger_junit(dir_salida: Path) -> str | None:
     raiz = ET.Element("testsuites")
     total = 0
     try:
-        carpeta = dir_salida / "junit-raw"
+        carpetas = [
+            dir_salida / n
+            for n in ("junit-raw", "junit-results")
+            if (dir_salida / n).exists()
+        ]
+        if len(carpetas) != 1:
+            return None
+        carpeta = carpetas[0]
         if carpeta.is_symlink() or not carpeta.resolve().is_relative_to(
             dir_salida.resolve()
         ):

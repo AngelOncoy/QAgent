@@ -166,6 +166,25 @@ def claves(
 
             configuracion = cargar_configuracion(simulado=True).config
         fuentes, archivos_entorno = _inventario(raiz)
+        from qagent.sandbox.gradle import seleccionar_gestor
+
+        if seleccionar_gestor(raiz) == "gradle":
+            # Un script puede leer catálogos, locks, propiedades o cualquier otro
+            # input. Una copia saneada completa invalida incluso métodos sin imports.
+            import tempfile
+
+            from qagent.sandbox.ejecucion import copiar_proyecto
+            from qagent.sandbox.gradle_cache import huella
+            from qagent.sandbox.gradle_preparacion import limpiar_copia
+
+            with tempfile.TemporaryDirectory(
+                prefix="qagent-gradle-vigencia-"
+            ) as temporal:
+                copia = copiar_proyecto(raiz, Path(temporal) / "proyecto")
+                limpiar_copia(copia)
+                archivos_entorno["gradle-snapshot"] = huella(
+                    copia, "entradas", configuracion.limites_sandbox("java")
+                ).encode()
         grafo = _grafo(fuentes)
         produccion = {
             r
@@ -179,6 +198,7 @@ def claves(
         receta = [
             paquete / "sandbox/Dockerfile.java",
             paquete / "sandbox/maven.py",
+            *sorted((paquete / "sandbox").glob("gradle*.py")),
             *sorted((paquete / "sandbox/java").rglob("*")),
             *sorted(Path(__file__).parent.glob("java*.py")),
         ]

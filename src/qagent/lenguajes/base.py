@@ -325,6 +325,10 @@ class LanguageAdapter(ABC):
         """Si ``archivo`` es un archivo fuente de este lenguaje."""
         return archivo.lower().endswith(self.extensiones)
 
+    def motivo_perfil_no_admitido(self, raiz: Path, perfil: str) -> str | None:
+        """Diagnóstico previo a IA para capacidades específicas de un proyecto."""
+        return None
+
     def archivos_fuente(self, raiz: str | os.PathLike[str]) -> list[str]:
         """Rutas POSIX analizables para inspeccionar y abrir el proyecto sin ejecutarlo."""
         from qagent.lenguajes.registro import listar_archivos

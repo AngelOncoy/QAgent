@@ -104,13 +104,19 @@ def proyectar(
             continue
         adaptador = registro.adaptador_para(deteccion.lenguaje)
         aporta = adaptador.completo and analizado in (None, adaptador.lenguaje)
+        capacidades = (vista.get("preparacion_proyecto") or {}).get("capacidades") or {}
+        nombres_capacidad = {"endpoint": "endpoints", "mutacion": "mutacion"}
         lenguajes.append(
             {
                 "lenguaje": adaptador.lenguaje,
                 "nombre": adaptador.nombre_visible,
                 "archivos": deteccion.archivos,
                 "analizado": adaptador.lenguaje == analizado,
-                "tipos_prueba_soportados": list(adaptador.tipos_prueba)
+                "tipos_prueba_soportados": [
+                    tipo
+                    for tipo in adaptador.tipos_prueba
+                    if capacidades.get(nombres_capacidad.get(tipo, tipo)) is not False
+                ]
                 if aporta
                 else [],
                 "tipos_prueba_previstos": list(adaptador.tipos_prueba_previstos),

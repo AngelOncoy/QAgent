@@ -92,7 +92,9 @@ Historial una corrida Humo y una estándar del banco Java y comprobar:
 
 Reabrir evidencia guardada no requiere repetir llamadas a la IA. Una corrida
 nueva con proveedor real sí puede consumir tokens y sus casos deben revisarse.
-Los límites del ejecutor siguen siendo Maven de un módulo y Spring MVC según
+La evidencia histórica de esta página corresponde a Maven y Spring MVC según
 [ejecucion-revision.md](ejecucion-revision.md) y
 [spring-mockmvc.md](spring-mockmvc.md); no se amplían a Gradle, servicios reales
-ni un contexto SpringBootTest completo.
+ni un contexto SpringBootTest completo. La ampliación posterior #310 tiene su
+propia matriz y límites en [gradle.md](gradle.md); no habilita Spring, PIT ni
+arquitectura para Gradle.

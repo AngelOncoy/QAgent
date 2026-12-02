@@ -1,0 +1,72 @@
+// ADR-024: admisión efectiva dentro de Docker; las configuraciones no se omiten.
+import org.gradle.api.artifacts.ExternalModuleDependency
+import org.gradle.api.artifacts.ProjectDependency
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+import org.gradle.api.plugins.JavaPluginExtension
+
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    def base = root.projectDir.canonicalFile.toPath()
+    def rechazar = { String mensaje -> throw new GradleException('QAGENT_GRADLE: ' + mensaje) }
+    if (!gradle.includedBuilds.empty || new File(root.projectDir, 'buildSrc').exists()) {
+        rechazar('builds compuestos y buildSrc no admitidos')
+    }
+    def repositorios = { repos ->
+        repos.each { repo ->
+            if (!(repo instanceof MavenArtifactRepository)) rechazar('repositorio no Maven no admitido')
+            def uri = repo.url
+            if (uri.scheme != 'https' || !uri.host || uri.userInfo || uri.query || uri.fragment) {
+                rechazar('se requieren repositorios Maven HTTPS públicos sin credenciales')
+            }
+            // getCredentials() crea autenticación vacía y modifica el repositorio.
+            // La versión fijada expone el proveedor configurado sin ese efecto.
+            if (repo.configuredCredentials.present) rechazar('repositorios privados no admitidos')
+        }
+    }
+    repositorios(gradle.settings.dependencyResolutionManagement.repositories)
+    root.allprojects.each { p ->
+        def directorio = p.projectDir.canonicalFile.toPath()
+        def salida = p.layout.buildDirectory.get().asFile.canonicalFile.toPath()
+        if (!directorio.startsWith(base) || salida != directorio.resolve('build') ||
+            root.allprojects.any { it.projectDir.canonicalFile.toPath().startsWith(salida) }) {
+            rechazar('directorio de proyecto o salida no admitido')
+        }
+        if (p.plugins.any { !it.class.name.startsWith('org.gradle.') } ||
+            ['groovy', 'scala', 'war', 'application', 'java-platform'].any { p.plugins.hasPlugin(it) }) {
+            rechazar('solo plugins integrados java/java-library en el alcance inicial')
+        }
+        repositorios(p.repositories)
+        def java = p.extensions.findByType(JavaPluginExtension)
+        if (java == null) return
+        if (p.sourceSets*.name.sort() != ['main', 'test']) rechazar('source sets adicionales no admitidos')
+        def main = p.sourceSets.main
+        if (main.java.srcDirs != [new File(p.projectDir, 'src/main/java')] as Set ||
+            main.resources.srcDirs != [new File(p.projectDir, 'src/main/resources')] as Set) {
+            rechazar('fuentes o recursos personalizados no admitidos')
+        }
+        if (main.java.files.any { it.name == 'module-info.java' }) rechazar('JPMS no admitido')
+        if (java.toolchain.languageVersion.orNull?.asInt() != null &&
+            java.toolchain.languageVersion.orNull.asInt() != 25) rechazar('toolchain diferente de JDK 25')
+        def compile = p.tasks.named('compileJava').get()
+        def release = compile.options.release.orNull
+        if (release != null && (release < 8 || release > 25)) rechazar('release Java fuera de 8 a 25')
+        if (!p.configurations.annotationProcessor.allDependencies.empty || compile.options.fork) {
+            rechazar('procesadores de anotaciones o compilador externo no admitidos')
+        }
+        ['compileClasspath', 'runtimeClasspath'].each { nombre ->
+            def config = p.configurations.getByName(nombre)
+            config.allDependencies.each { dep ->
+                if (!(dep instanceof ExternalModuleDependency || dep instanceof ProjectDependency)) {
+                    rechazar('dependencias locales/externas de archivo no admitidas')
+                }
+                if (dep instanceof ExternalModuleDependency && (dep.changing ||
+                    (dep.version && (dep.version.contains('+') || dep.version.contains('SNAPSHOT') ||
+                        dep.version.startsWith('latest.') || dep.version ==~ /.*[\[\](),].*/)))) {
+                    rechazar('dependencias dinámicas o cambiantes no admitidas')
+                }
+            }
+            config.resolutionStrategy.failOnDynamicVersions()
+            config.resolutionStrategy.failOnChangingVersions()
+        }
+    }
+}

@@ -48,6 +48,12 @@ def test_comparacion_textual_llega_a_junit_y_detecta_defectos(
     )
     if implementacion == "bordes":
         codigo = casos_de_borde(contrato)
+    if implementacion == "correcta":
+        reservado = proyecto / ".qagent-gradle-run/ejecutar.sh"
+        reservado.parent.mkdir()
+        reservado.write_text(
+            "echo 'No debe desplazar Maven' >&2\nexit 31\n", encoding="utf-8"
+        )
     originales = {p: p.read_bytes() for p in proyecto.rglob("*") if p.is_file()}
     tracker = TokenTracker()
     generado = GeneratorAgent(
