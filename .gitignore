@@ -2,6 +2,8 @@
 .env.*
 !.env.example
 docs/evidencias/
+# Informe técnico y documentos académicos locales (no publicar en el repositorio).
+docs/informe-tecnico-local/
 config.local.toml
 .qagent/
 .pyagent/
