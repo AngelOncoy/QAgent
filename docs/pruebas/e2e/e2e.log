@@ -1,0 +1,263 @@
+[1m============================= test session starts =============================[0m
+platform win32 -- Python 3.11.0, pytest-9.2.0, pluggy-1.7.0 -- C:\guardado de documentos, archivos e informacion\ciclo 9\taller integrador 1\semana 15\qagent_pruebas\venv_qagent\Scripts\python.exe
+rootdir: C:\PyAgent\QAgent-develop
+configfile: pyproject.toml
+plugins: cov-7.1.0
+[1mcollecting ... [0m
+[33mPruebas con Docker real activadas (14 pruebas). Tardan varios minutos (unos 15 con todas)[0m
+[33my construyen imágenes que pueden ocupar cerca de 10 GB.[0m
+[33mAl terminar se borran las imágenes que cree esta corrida (--conservar-imagenes las deja para repetir más rápido).[0m
+collected 15 items / 1 deselected / 14 selected
+
+tests/orchestrator/test_hu11_banco_simulado.py::test_banco_con_ia_simulada_detecta_los_bugs_sembrados [32mPASSED[0m[32m [  7%][0m
+tests/sandbox/test_en09_evidencia_banco.py::test_mutmut_solo_sobre_criticas_aprobadas_del_banco [32mPASSED[0m[32m [ 14%][0m
+tests/sandbox/test_issue70_evidencia_banco.py::test_repetir_con_mutacion_real_reutiliza_y_respeta_los_cambios [32mPASSED[0m[32m [ 21%][0m
+tests/orchestrator/test_en15_banco_api.py::test_banco_api_generado_detecta_exactamente_los_tres_bugs [32mPASSED[0m[32m [ 28%][0m
+tests/orchestrator/test_en15_banco_api.py::test_dependency_overrides_se_restauran_despues_del_test_en_sandbox[POST /items-0-4 passed] [32mPASSED[0m[32m [ 35%][0m
+tests/orchestrator/test_en15_banco_api.py::test_dependency_overrides_se_restauran_despues_del_test_en_sandbox[GET /items/{item_id}-1-1 failed, 3 passed] [32mPASSED[0m[32m [ 42%][0m
+tests/sandbox/test_java_corrida_entrada_docker.py::test_entrada_de_corrida_java_guarda_resultados_para_la_aplicacion [31mFAILED[0m[31m [ 50%][0m
+tests/sandbox/test_ep174_java_integrado_docker.py::test_banco_original_desde_escritorio_hasta_resultados_y_regresion [32mPASSED[0m[31m [ 57%][0m
+tests/sandbox/test_pit_corrida_docker.py::test_profundo_java_usa_pit_y_regresion_reutiliza_score [31mFAILED[0m[31m [ 64%][0m
+tests/sandbox/test_spring_corrida_docker.py::test_corrida_spring_real_detecta_bug_y_omite_sin_declaracion [32mPASSED[0m[31m [ 71%][0m
+tests/sandbox/test_issue310_gradle_app_docker.py::test_corrida_real_y_regresion_sin_ia[gradle-humo-False] [32mPASSED[0m[31m [ 78%][0m
+tests/sandbox/test_issue310_gradle_app_docker.py::test_corrida_real_y_regresion_sin_ia[gradle.kts-std-True] [32mPASSED[0m[31m [ 85%][0m
+tests/sandbox/test_javascript_corrida_docker.py::test_corrida_banco_js_ts_detecta_tres_bugs_y_guarda_metricas [32mPASSED[0m[31m [ 92%][0m
+tests/sandbox/test_react_corrida_docker.py::test_corrida_react_aprueba_boton_detecta_bug_y_omite_sin_oraculo [32mPASSED[0m[31m [100%][0m
+
+================================== FAILURES ===================================
+[31m[1m______ test_entrada_de_corrida_java_guarda_resultados_para_la_aplicacion ______[0m
+
+cliente_docker = <docker.client.DockerClient object at 0x000001730485FAD0>
+tmp_path = WindowsPath('C:/qt/pytest-of-ADRIAN/pytest-0/test_entrada_de_corrida_java_g0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x0000017307026B10>
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_entrada_de_corrida_java_guarda_resultados_para_la_aplicacion[39;49;00m([90m[39;49;00m
+        cliente_docker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch[90m[39;49;00m
+    ) -> [94mNone[39;49;00m:[90m[39;49;00m
+    [90m    [39;49;00m[33m"""El backend selecciona Java, ejecuta y persiste sin sustituir los agentes."""[39;49;00m[90m[39;49;00m
+        [94mif[39;49;00m [95mnot[39;49;00m _imagen_existe(cliente_docker, IMAGEN_JAVA):[90m[39;49;00m
+            pytest.skip([33m"[39;49;00m[33mFalta qagent-sandbox:java.[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+        proyecto = tmp_path / [33m"[39;49;00m[33mbanco-app[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+        shutil.copytree(RAIZ / [33m"[39;49;00m[33mbench_java/src[39;49;00m[33m"[39;49;00m, proyecto / [33m"[39;49;00m[33msrc[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+        shutil.copyfile([90m[39;49;00m
+            RAIZ / [33m"[39;49;00m[33msrc/qagent/sandbox/java/calentamiento/pom.xml[39;49;00m[33m"[39;49;00m, proyecto / [33m"[39;49;00m[33mpom.xml[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+        )[90m[39;49;00m
+        originales = {[90m[39;49;00m
+            p.relative_to(proyecto): p.read_bytes()[90m[39;49;00m
+            [94mfor[39;49;00m p [95min[39;49;00m proyecto.rglob([33m"[39;49;00m[33m*[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+            [94mif[39;49;00m p.is_file()[90m[39;49;00m
+        }[90m[39;49;00m
+        AlmacenProyecto(proyecto).inicializar()[90m[39;49;00m
+        objetivo = [33m"[39;49;00m[33mBancoCorrecto.sumarPrecios[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+        entrada, esperado, _ = CASOS[objetivo][90m[39;49;00m
+        planner = FakeLLMClient([90m[39;49;00m
+            grabaciones={[90m[39;49;00m
+                [33m"[39;49;00m[33mBancoCorrecto.java::[39;49;00m[33m"[39;49;00m + objetivo: [[90m[39;49;00m
+                    {[90m[39;49;00m
+                        [33m"[39;49;00m[33mid[39;49;00m[33m"[39;49;00m: [33m"[39;49;00m[33mcontrato[39;49;00m[33m"[39;49;00m,[90m[39;49;00m
+                        [33m"[39;49;00m[33mentrada[39;49;00m[33m"[39;49;00m: entrada,[90m[39;49;00m
+                        [33m"[39;49;00m[33mvalor_esperado[39;49;00m[33m"[39;49;00m: esperado,[90m[39;49;00m
+                        [33m"[39;49;00m[33morigen[39;49;00m[33m"[39;49;00m: [33m"[39;49;00m[33mdocstring[39;49;00m[33m"[39;49;00m,[90m[39;49;00m
+                        [33m"[39;49;00m[33mcategoria[39;49;00m[33m"[39;49;00m: [33m"[39;49;00m[33mnormal[39;49;00m[33m"[39;49;00m,[90m[39;49;00m
+                    }[90m[39;49;00m
+                ][90m[39;49;00m
+            }[90m[39;49;00m
+        )[90m[39;49;00m
+        generator = ClienteJavaGrabado()[90m[39;49;00m
+    [90m[39;49;00m
+        [94mclass[39;49;00m[90m [39;49;00m[04m[92mClienteGrabado[39;49;00m:[90m[39;49;00m
+    [90m        [39;49;00m[33m"""Respuestas del proveedor grabadas; las decisiones de agentes son reales."""[39;49;00m[90m[39;49;00m
+    [90m[39;49;00m
+            [94mdef[39;49;00m[90m [39;49;00m[92mgenerar[39;49;00m([96mself[39;49;00m, prompt: [96mstr[39;49;00m, rol: [96mstr[39;49;00m = [33m"[39;49;00m[33mplanner[39;49;00m[33m"[39;49;00m):[90m[39;49;00m
+    [90m            [39;49;00m[33m"""Entrega la respuesta grabada correspondiente al rol solicitado."""[39;49;00m[90m[39;49;00m
+                cliente = generator [94mif[39;49;00m rol == [33m"[39;49;00m[33mgenerator[39;49;00m[33m"[39;49;00m [94melse[39;49;00m planner[90m[39;49;00m
+                [94mreturn[39;49;00m cliente.generar(prompt, rol=rol)[90m[39;49;00m
+    [90m[39;49;00m
+        monkeypatch.setattr([90m[39;49;00m
+            [33m"[39;49;00m[33mqagent.orchestrator.corrida.crear_cliente[39;49;00m[33m"[39;49;00m, [94mlambda[39;49;00m *a, **kw: ClienteGrabado()[90m[39;49;00m
+        )[90m[39;49;00m
+        config = cargar_configuracion(simulado=[94mTrue[39;49;00m).config[90m[39;49;00m
+        [94massert[39;49;00m config [95mis[39;49;00m [95mnot[39;49;00m [94mNone[39;49;00m[90m[39;49;00m
+        modulo = [33m"[39;49;00m[33msrc/main/java/org/qagent/bench/BancoCorrecto.java[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+        eventos = [][90m[39;49;00m
+        resumen = ejecutar_corrida([90m[39;49;00m
+            proyecto,[90m[39;49;00m
+            [33m"[39;49;00m[33mstd[39;49;00m[33m"[39;49;00m,[90m[39;49;00m
+            config,[90m[39;49;00m
+            [94mNone[39;49;00m,[90m[39;49;00m
+            simulado=[94mTrue[39;49;00m,[90m[39;49;00m
+            preparar_imagen=[94mlambda[39;49;00m ruta: IMAGEN_JAVA,[90m[39;49;00m
+            al_evento=eventos.append,[90m[39;49;00m
+            seleccion=[{[33m"[39;49;00m[33mruta[39;49;00m[33m"[39;49;00m: modulo, [33m"[39;49;00m[33mfunciones[39;49;00m[33m"[39;49;00m: [objetivo], [33m"[39;49;00m[33mendpoints[39;49;00m[33m"[39;49;00m: []}],[90m[39;49;00m
+        )[90m[39;49;00m
+        [94massert[39;49;00m resumen.estado == FIN, resumen.motivo[90m[39;49;00m
+        [94massert[39;49;00m resumen.aceptadas == resumen.total_procesados == [94m1[39;49;00m[90m[39;49;00m
+        [94massert[39;49;00m resumen.bugs_detectados == resumen.estancadas == resumen.sin_veredicto == [94m0[39;49;00m[90m[39;49;00m
+        [94massert[39;49;00m resumen.tokens == [94m0[39;49;00m[90m[39;49;00m
+        results = json.loads((Path(resumen.carpeta) / [33m"[39;49;00m[33mresults.json[39;49;00m[33m"[39;49;00m).read_text([33m"[39;49;00m[33mutf-8[39;49;00m[33m"[39;49;00m))[90m[39;49;00m
+        [guardado] = results[[33m"[39;49;00m[33mobjetivos[39;49;00m[33m"[39;49;00m][90m[39;49;00m
+        [94massert[39;49;00m guardado[[33m"[39;49;00m[33mfuncion[39;49;00m[33m"[39;49;00m] == objetivo[90m[39;49;00m
+        [94massert[39;49;00m guardado[[33m"[39;49;00m[33mlenguaje[39;49;00m[33m"[39;49;00m] == [33m"[39;49;00m[33mjava[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+        [94massert[39;49;00m guardado[[33m"[39;49;00m[33mdecision[39;49;00m[33m"[39;49;00m] == [33m"[39;49;00m[33maccept[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+        [94massert[39;49;00m guardado[[33m"[39;49;00m[33mmetricas[39;49;00m[33m"[39;49;00m][[33m"[39;49;00m[33mcobertura_lineas[39;49;00m[33m"[39;49;00m] == [94m100.0[39;49;00m[90m[39;49;00m
+        [94massert[39;49;00m vista_reporte(results, [94mNone[39;49;00m)[[33m"[39;49;00m[33mfunciones[39;49;00m[33m"[39;49;00m][[94m0[39;49;00m][[33m"[39;49;00m[33mlenguaje[39;49;00m[33m"[39;49;00m] == [33m"[39;49;00m[33mjava[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+        [94massert[39;49;00m eventos[-[94m1[39;49;00m][[33m"[39;49;00m[33mtipo[39;49;00m[33m"[39;49;00m] == [33m"[39;49;00m[33mfin[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+        run_repetida = AlmacenProyecto(proyecto).crear_run(tipos_prueba=[[33m"[39;49;00m[33mfuncion[39;49;00m[33m"[39;49;00m])[90m[39;49;00m
+        repetida = ejecutar_regresion([90m[39;49;00m
+            proyecto,[90m[39;49;00m
+            [33m"[39;49;00m[33mreg[39;49;00m[33m"[39;49;00m,[90m[39;49;00m
+            config,[90m[39;49;00m
+            run_id=run_repetida[[33m"[39;49;00m[33mrun_id[39;49;00m[33m"[39;49;00m],[90m[39;49;00m
+            preparar_imagen=[94mlambda[39;49;00m ruta: IMAGEN_JAVA,[90m[39;49;00m
+        )[90m[39;49;00m
+        [94massert[39;49;00m repetida.estado == FIN, repetida.motivo[90m[39;49;00m
+>       [94massert[39;49;00m repetida.aceptadas == repetida.total_procesados == [94m1[39;49;00m[90m[39;49;00m
+[1m[31mE       AssertionError: assert 0 == 1[0m
+[1m[31mE        +  where 0 = ResumenCorrida(run_id='20261215-104402-21ca', estado='fin', motivo=None, total_funciones=1, aceptadas=0, bugs_detectados=0, estancadas=0, sin_veredicto=0, tokens=0, tokens_reales=0, tokens_estimados=0, costo_usd=0.0, carpeta='C:\\qt\\pytest-of-ADRIAN\\pytest-0\\test_entrada_de_corrida_java_g0\\banco-app\\.qagent\\runs\\20261215-104402-21ca', duracion_s=0.062, requieren_corrida_nueva=1, inicio='2026-12-15T15:44:02.201Z', fin='2026-12-15T15:44:02.273Z', duracion_etapas={'planner': 0.0, 'generator': 0.0, 'reviewer': 0.0, 'sandbox': 0.0, 'pytest': 0.0}, cancelada=False, total_seleccionados=1, total_elegibles=1, total_procesados=1, total_pendientes=0, tipo_terminacion='completada', objetivos_omitidos=0, construccion=None, recursos=None).aceptadas[0m
+[1m[31mE        +  and   1 = ResumenCorrida(run_id='20261215-104402-21ca', estado='fin', motivo=None, total_funciones=1, aceptadas=0, bugs_detectados=0, estancadas=0, sin_veredicto=0, tokens=0, tokens_reales=0, tokens_estimados=0, costo_usd=0.0, carpeta='C:\\qt\\pytest-of-ADRIAN\\pytest-0\\test_entrada_de_corrida_java_g0\\banco-app\\.qagent\\runs\\20261215-104402-21ca', duracion_s=0.062, requieren_corrida_nueva=1, inicio='2026-12-15T15:44:02.201Z', fin='2026-12-15T15:44:02.273Z', duracion_etapas={'planner': 0.0, 'generator': 0.0, 'reviewer': 0.0, 'sandbox': 0.0, 'pytest': 0.0}, cancelada=False, total_seleccionados=1, total_elegibles=1, total_procesados=1, total_pendientes=0, tipo_terminacion='completada', objetivos_omitidos=0, construccion=None, recursos=None).total_procesados[0m
+
+[1m[31mtests\sandbox\test_java_corrida_entrada_docker.py[0m:102: AssertionError
+[31m[1m___________ test_profundo_java_usa_pit_y_regresion_reutiliza_score ____________[0m
+
+cliente_docker = <docker.client.DockerClient object at 0x000001730485FAD0>
+tmp_path = WindowsPath('C:/qt/pytest-of-ADRIAN/pytest-0/test_profundo_java_usa_pit_y_r0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x00000173071BA550>
+
+    [0m[94mdef[39;49;00m[90m [39;49;00m[92mtest_profundo_java_usa_pit_y_regresion_reutiliza_score[39;49;00m([90m[39;49;00m
+        cliente_docker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch[90m[39;49;00m
+    ) -> [94mNone[39;49;00m:[90m[39;49;00m
+    [90m    [39;49;00m[33m"""JUnit aprueba, PIT muta solo la crítica y la segunda corrida usa su caché."""[39;49;00m[90m[39;49;00m
+        [94mif[39;49;00m [95mnot[39;49;00m _imagen_existe(cliente_docker, IMAGEN_JAVA):[90m[39;49;00m
+            pytest.skip([33m"[39;49;00m[33mFalta qagent-sandbox:java; no se validó PIT real.[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+        proyecto = tmp_path / [33m"[39;49;00m[33mjava[39;49;00m[33m"[39;49;00m[90m[39;49;00m
+        fuente = proyecto / MODULO[90m[39;49;00m
+        fuente.parent.mkdir(parents=[94mTrue[39;49;00m)[90m[39;49;00m
+        fuente.write_text(FUENTE, encoding=[33m"[39;49;00m[33mutf-8[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+        pom = ET.fromstring([90m[39;49;00m
+            (RAIZ / [33m"[39;49;00m[33msrc/qagent/sandbox/java/calentamiento/pom.xml[39;49;00m[33m"[39;49;00m).read_text([33m"[39;49;00m[33mutf-8[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+        )[90m[39;49;00m
+        plugins = pom.find([33m"[39;49;00m[33m{[39;49;00m[33m*}build/[39;49;00m[33m{[39;49;00m[33m*}plugins[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+        [94mfor[39;49;00m plugin [95min[39;49;00m [96mlist[39;49;00m(plugins):[90m[39;49;00m
+            [94mif[39;49;00m plugin.findtext([33m"[39;49;00m[33m{[39;49;00m[33m*}artifactId[39;49;00m[33m"[39;49;00m) == [33m"[39;49;00m[33mpitest-maven[39;49;00m[33m"[39;49;00m:[90m[39;49;00m
+                plugins.remove(plugin)[90m[39;49;00m
+        ET.ElementTree(pom).write([90m[39;49;00m
+            proyecto / [33m"[39;49;00m[33mpom.xml[39;49;00m[33m"[39;49;00m, encoding=[33m"[39;49;00m[33mutf-8[39;49;00m[33m"[39;49;00m, xml_declaration=[94mTrue[39;49;00m[90m[39;49;00m
+        )[90m[39;49;00m
+        originales = {[90m[39;49;00m
+            p.relative_to(proyecto): p.read_bytes()[90m[39;49;00m
+            [94mfor[39;49;00m p [95min[39;49;00m proyecto.rglob([33m"[39;49;00m[33m*[39;49;00m[33m"[39;49;00m)[90m[39;49;00m
+            [94mif[39;49;00m p.is_file()[90m[39;49;00m
+        }[90m[39;49;00m
+        almacen = AlmacenProyecto(proyecto)[90m[39;49;00m
+        almacen.inicializar()[90m[39;49;00m
+        planner = FakeLLMClient([90m[39;49;00m
+            grabaciones={[90m[39;49;00m
+                [33m"[39;49;00m[33mCriticos.java::[39;49;00m[33m"[39;49;00m + OBJETIVO: [[90m[39;49;00m
+                    {[90m[39;49;00m
+                        [33m"[39;49;00m[33mid[39;49;00m[33m"[39;49;00m: [33m"[39;49;00m[33mnormal[39;49;00m[33m"[39;49;00m,[90m[39;49;00m
+                        [33m"[39;49;00m[33mentrada[39;49;00m[33m"[39;49;00m: {[33m"[39;49;00m[33mvalor[39;49;00m[33m"[39;49;00m: [94m20[39;49;00m},[90m[39;49;00m
+                        [33m"[39;49;00m[33mvalor_esperado[39;49;00m[33m"[39;49;00m: [94m40[39;49;00m,[90m[39;49;00m
+                        [33m"[39;49;00m[33morigen[39;49;00m[33m"[39;49;00m: [33m"[39;49;00m[33mdocstring[39;49;00m[33m"[39;49;00m,[90m[39;49;00m
+                        [33m"[39;49;00m[33mcategoria[39;49;00m[33m"[39;49;00m: [33m"[39;49;00m[33mnormal[39;49;00m[33m"[39;49;00m,[90m[39;49;00m
+                    }[90m[39;49;00m
+                ][90m[39;49;00m
+            }[90m[39;49;00m
+        )[90m[39;49;00m
+        generator = ClienteJUnitGrabado(PRUEBA)[90m[39;49;00m
+    [90m[39;49;00m
+        [94mclass[39;49;00m[90m [39;49;00m[04m[92mClienteGrabado[39;49;00m:[90m[39;49;00m
+    [90m        [39;49;00m[33m"""Sustituye respuestas de IA, nunca agentes, guardrail o motores de ejecución."""[39;49;00m[90m[39;49;00m
+    [90m[39;49;00m
+            [94mdef[39;49;00m[90m [39;49;00m[92mgenerar[39;49;00m([96mself[39;49;00m, prompt: [96mstr[39;49;00m, rol: [96mstr[39;49;00m = [33m"[39;49;00m[33mplanner[39;49;00m[33m"[39;49;00m):[90m[39;49;00m
+    [90m            [39;49;00m[33m"""Devuelve una respuesta reproducible con cero tokens."""[39;49;00m[90m[39;49;00m
+                [94mreturn[39;49;00m (generator [94mif[39;49;00m rol == [33m"[39;49;00m[33mgenerator[39;49;00m[33m"[39;49;00m [94melse[39;49;00m planner).generar([90m[39;49;00m
+                    prompt, rol=rol[90m[39;49;00m
+                )[90m[39;49;00m
+    [90m[39;49;00m
+        monkeypatch.setattr([90m[39;49;00m
+            [33m"[39;49;00m[33mqagent.orchestrator.corrida.crear_cliente[39;49;00m[33m"[39;49;00m, [94mlambda[39;49;00m *a, **kw: ClienteGrabado()[90m[39;49;00m
+        )[90m[39;49;00m
+        config = cargar_configuracion(simulado=[94mTrue[39;49;00m).config[90m[39;49;00m
+        [94massert[39;49;00m config [95mis[39;49;00m [95mnot[39;49;00m [94mNone[39;49;00m[90m[39;49;00m
+        seleccion = [[90m[39;49;00m
+            {[90m[39;49;00m
+                [33m"[39;49;00m[33mruta[39;49;00m[33m"[39;49;00m: MODULO,[90m[39;49;00m
+                [33m"[39;49;00m[33mfunciones[39;49;00m[33m"[39;49;00m: [OBJETIVO],[90m[39;49;00m
+                [33m"[39;49;00m[33mendpoints[39;49;00m[33m"[39;49;00m: [],[90m[39;49;00m
+                [33m"[39;49;00m[33mcriticas[39;49;00m[33m"[39;49;00m: [OBJETIVO],[90m[39;49;00m
+            }[90m[39;49;00m
+        ][90m[39;49;00m
+        eventos = [][90m[39;49;00m
+        corrida = ejecutar_corrida([90m[39;49;00m
+            proyecto,[90m[39;49;00m
+            [33m"[39;49;00m[33mdeep[39;49;00m[33m"[39;49;00m,[90m[39;49;00m
+            config,[90m[39;49;00m
+            [94mNone[39;49;00m,[90m[39;49;00m
+            simulado=[94mTrue[39;49;00m,[90m[39;49;00m
+            seleccion=seleccion,[90m[39;49;00m
+            preparar_imagen=[94mlambda[39;49;00m ruta: IMAGEN_JAVA,[90m[39;49;00m
+            al_evento=eventos.append,[90m[39;49;00m
+        )[90m[39;49;00m
+>       [94massert[39;49;00m corrida.estado == FIN, corrida.motivo[90m[39;49;00m
+[1m[31mE       AssertionError: La configuración Maven no permite construir los módulos seleccionados. No se llamó a la IA. Detalle técnico: .qagent/runs/20261215-104634-5e46/construccion.log[0m
+[1m[31mE       assert 'fallo_controlado' == 'fin'[0m
+[1m[31mE         [0m
+[1m[31mE         [0m[91m- fin[39;49;00m[90m[39;49;00m[0m
+[1m[31mE         [92m+ fallo_controlado[39;49;00m[90m[39;49;00m[0m
+
+[1m[31mtests\sandbox\test_pit_corrida_docker.py[0m:105: AssertionError
+=================================== PASSES ====================================
+[32m[1m_____________ test_mutmut_solo_sobre_criticas_aprobadas_del_banco _____________[0m
+---------------------------- Captured stdout call -----------------------------
+
+es_palindromo: Mutation Score 71.4 % · 5 detectados · 2 sobrevivientes
+    línea 93: limpio = "".join(c.lower() for c in texto if c.isalnum()) → limpio = "XXXX".join(c.lower() for c in texto if c.isalnum())
+    línea 93: limpio = "".join(c.lower() for c in texto if c.isalnum()) → limpio = "".join(c.upper() for c in texto if c.isalnum())
+
+invertir_palabras: Mutation Score 100.0 % · 4 detectados · 0 sobrevivientes
+[32m[1m_______ test_repetir_con_mutacion_real_reutiliza_y_respeta_los_cambios ________[0m
+---------------------------- Captured stdout call -----------------------------
+
+Mutation Score en la primera repetición: {'es_palindromo': 71.4, 'invertir_palabras': 100.0}
+Llamadas a mutmut en las tres repeticiones: [['es_palindromo', 'invertir_palabras'], ['invertir_palabras']]
+[32m[1m______ test_banco_original_desde_escritorio_hasta_resultados_y_regresion ______[0m
+---------------------------- Captured stdout call -----------------------------
+EP-12 BancoDefectuoso.calcularPromedio: bug_detectado; JaCoCo=100%; lenguaje=java
+EP-12 BancoDefectuoso.calcularEnvio: bug_detectado; JaCoCo=100%; lenguaje=java
+EP-12 BancoDefectuoso.calcularTotalConImpuesto: bug_detectado; JaCoCo=100%; lenguaje=java
+EP-12 BancoCorrecto.sumarPrecios: accept; JaCoCo=100%; lenguaje=java
+EP-12 BancoCorrecto.aplicarDescuento: accept; JaCoCo=100%; lenguaje=java
+EP-12 BancoCorrecto.esMayorDeEdad: accept; JaCoCo=100%; lenguaje=java
+EP-12: POM original intacto; 3 accept + 3 bugs; regresión 3 accept; Docker sin red, contenedores eliminados; IA grabada, 0 tokens.
+Resultados verificables: C:\qt\pytest-of-ADRIAN\pytest-0\test_banco_original_desde_escr0\banco-original\.qagent\runs\20261215-104402-42ec
+[32m[1m________ test_corrida_spring_real_detecta_bug_y_omite_sin_declaracion _________[0m
+---------------------------- Captured stdout call -----------------------------
+Spring real: 1 accept, 1 bug de estado 201/200, 1 omitido; MockMvc + MockBean, JaCoCo 100%, sin red, contenedores eliminados.
+[32m[1m___________ test_corrida_real_y_regresion_sin_ia[gradle-humo-False] ___________[0m
+---------------------------- Captured stdout call -----------------------------
+#310: gradle, humo, accept=1, bug=0, JUnit real, originales intactos, 0 tokens
+[32m[1m__________ test_corrida_real_y_regresion_sin_ia[gradle.kts-std-True] __________[0m
+---------------------------- Captured stdout call -----------------------------
+#310: gradle.kts, std, accept=0, bug=1, JUnit real, originales intactos, 0 tokens
+- generated xml file: C:\guardado de documentos, archivos e informacion\ciclo 9\taller integrador 1\semana 15\resultados_pruebas_e2e\junit_e2e.xml -
+======================= Imágenes de las pruebas docker ========================
+borrada   qagent-sandbox:java-gradle-3a27ea8d8349f13ce75961d05962a6a6b8d3d01c1a56f8a881ff4ff7a95f6fe4
+borrada   qagent-sandbox:java-gradle-e9ee14919ed9b912b61f01cb53cf0c77f4a45dd92f3a6b8f0d2c82e22db0764c
+borrada   qagent-sandbox:node-915ba5961592
+borrada   qagent-sandbox:req-2ce8d97cbe26
+[36m[1m=========================== short test summary info ===========================[0m
+[32mPASSED[0m tests/orchestrator/test_hu11_banco_simulado.py::[1mtest_banco_con_ia_simulada_detecta_los_bugs_sembrados[0m
+[32mPASSED[0m tests/sandbox/test_en09_evidencia_banco.py::[1mtest_mutmut_solo_sobre_criticas_aprobadas_del_banco[0m
+[32mPASSED[0m tests/sandbox/test_issue70_evidencia_banco.py::[1mtest_repetir_con_mutacion_real_reutiliza_y_respeta_los_cambios[0m
+[32mPASSED[0m tests/orchestrator/test_en15_banco_api.py::[1mtest_banco_api_generado_detecta_exactamente_los_tres_bugs[0m
+[32mPASSED[0m tests/orchestrator/test_en15_banco_api.py::[1mtest_dependency_overrides_se_restauran_despues_del_test_en_sandbox[POST /items-0-4 passed][0m
+[32mPASSED[0m tests/orchestrator/test_en15_banco_api.py::[1mtest_dependency_overrides_se_restauran_despues_del_test_en_sandbox[GET /items/{item_id}-1-1 failed, 3 passed][0m
+[32mPASSED[0m tests/sandbox/test_ep174_java_integrado_docker.py::[1mtest_banco_original_desde_escritorio_hasta_resultados_y_regresion[0m
+[32mPASSED[0m tests/sandbox/test_spring_corrida_docker.py::[1mtest_corrida_spring_real_detecta_bug_y_omite_sin_declaracion[0m
+[32mPASSED[0m tests/sandbox/test_issue310_gradle_app_docker.py::[1mtest_corrida_real_y_regresion_sin_ia[gradle-humo-False][0m
+[32mPASSED[0m tests/sandbox/test_issue310_gradle_app_docker.py::[1mtest_corrida_real_y_regresion_sin_ia[gradle.kts-std-True][0m
+[32mPASSED[0m tests/sandbox/test_javascript_corrida_docker.py::[1mtest_corrida_banco_js_ts_detecta_tres_bugs_y_guarda_metricas[0m
+[32mPASSED[0m tests/sandbox/test_react_corrida_docker.py::[1mtest_corrida_react_aprueba_boton_detecta_bug_y_omite_sin_oraculo[0m
+[31mFAILED[0m tests/sandbox/test_java_corrida_entrada_docker.py::[1mtest_entrada_de_corrida_java_guarda_resultados_para_la_aplicacion[0m - AssertionError: assert 0 == 1
+[31mFAILED[0m tests/sandbox/test_pit_corrida_docker.py::[1mtest_profundo_java_usa_pit_y_regresion_reutiliza_score[0m - AssertionError: La configuración Maven no permite construir los módulos sel...
+[31m=========== [31m[1m2 failed[0m, [32m12 passed[0m, [33m1 deselected[0m[31m in 605.79s (0:10:05)[0m[31m ============[0m

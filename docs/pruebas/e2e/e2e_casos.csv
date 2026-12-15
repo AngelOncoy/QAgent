@@ -1,0 +1,17 @@
+lenguaje,archivo,prueba,flujo,estado,segundos,detalle
+Python,tests/orchestrator/test_hu11_banco_simulado.py,test_banco_con_ia_simulada_detecta_los_bugs_sembrados,Corrida completa sobre el banco Python: detecta los bugs sembrados (HU-11),pasa,13.4,
+Python,tests/sandbox/test_en09_evidencia_banco.py,test_mutmut_solo_sobre_criticas_aprobadas_del_banco,Corrida Profundo con mutmut real solo sobre las críticas aprobadas (EN-09),pasa,20.9,
+Python,tests/sandbox/test_issue70_evidencia_banco.py,test_repetir_con_mutacion_real_reutiliza_y_respeta_los_cambios,"Corrida, repetir con mutación, reutilizar y detectar cambios (#70)",pasa,42.7,
+Python API,tests/orchestrator/test_en15_banco_api.py,test_banco_api_generado_detecta_exactamente_los_tres_bugs,Banco FastAPI: TestClient generado detecta exactamente los 3 bugs (EN-15),pasa,18.0,
+Python API,tests/orchestrator/test_en15_banco_api.py,test_dependency_overrides_se_restauran_despues_del_test_en_sandbox[POST /items-0-4 passed],Banco FastAPI: TestClient generado detecta exactamente los 3 bugs (EN-15),pasa,2.7,
+Python API,tests/orchestrator/test_en15_banco_api.py,"test_dependency_overrides_se_restauran_despues_del_test_en_sandbox[GET /items/{item_id}-1-1 failed, 3 passed]",Banco FastAPI: TestClient generado detecta exactamente los 3 bugs (EN-15),pasa,3.6,
+Java,tests/sandbox/test_ep174_java_integrado_docker.py,test_banco_original_desde_escritorio_hasta_resultados_y_regresion,Banco Java original desde el escritorio hasta resultados y regresión (EP-12),pasa,152.0,
+Java,tests/sandbox/test_java_corrida_entrada_docker.py,test_entrada_de_corrida_java_guarda_resultados_para_la_aplicacion,Entrada del backend de la aplicación con Java: guarda resultados para la interfaz (#182),falla,20.7,"AssertionError: assert 0 == 1
+[+2 more lines; full report in element text]"
+Java,tests/sandbox/test_pit_corrida_docker.py,test_profundo_java_usa_pit_y_regresion_reutiliza_score,Perfil Profundo con PIT real y reutilización del score al repetir (#180),falla,1.9,"AssertionError: La configuración Maven no permite construir los módulos seleccionados. No se llamó a la IA. Detalle técnico: .qagent/runs/20261215-104634-5e46/construccion.log
+assert 'fallo_controlado"
+Java Spring,tests/sandbox/test_spring_corrida_docker.py,test_corrida_spring_real_detecta_bug_y_omite_sin_declaracion,Backend Spring con MockMvc y Mockito reales: detecta bug y omite lo no declarado (#183),pasa,62.2,
+Java Gradle,tests/sandbox/test_issue310_gradle_app_docker.py,test_corrida_real_y_regresion_sin_ia[gradle-humo-False],Aplicación Gradle completa: corrida real y regresión sin IA (#310),pasa,117.4,
+Java Gradle,tests/sandbox/test_issue310_gradle_app_docker.py,test_corrida_real_y_regresion_sin_ia[gradle.kts-std-True],Aplicación Gradle completa: corrida real y regresión sin IA (#310),pasa,120.6,
+JavaScript/TypeScript,tests/sandbox/test_javascript_corrida_docker.py,test_corrida_banco_js_ts_detecta_tres_bugs_y_guarda_metricas,Banco JS/TS con los tres agentes y Vitest: detecta tres bugs y guarda métricas (#178),pasa,9.2,
+React,tests/sandbox/test_react_corrida_docker.py,test_corrida_react_aprueba_boton_detecta_bug_y_omite_sin_oraculo,"Banco React con Vitest, Testing Library y jsdom (#171)",pasa,18.5,

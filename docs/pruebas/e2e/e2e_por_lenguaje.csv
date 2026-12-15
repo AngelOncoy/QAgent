@@ -1,0 +1,8 @@
+lenguaje,casos,pasan,fallan,omitidas,segundos
+Python,3,3,0,0,77.0
+Python API,3,3,0,0,24.3
+Java,3,1,2,0,174.6
+Java Spring,1,1,0,0,62.2
+Java Gradle,2,2,0,0,238.0
+JavaScript/TypeScript,1,1,0,0,9.2
+React,1,1,0,0,18.5
