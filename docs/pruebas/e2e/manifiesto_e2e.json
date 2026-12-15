@@ -1,0 +1,32 @@
+{
+  "fecha": "2026-12-15T10:52:07",
+  "carpeta_temporal": "C:\\qt",
+  "entorno": "Windows-10-10.0.26300-SP0",
+  "python": "Python 3.11.0",
+  "docker": "29.10.1",
+  "repositorio": "https://github.com/AngelOncoy/QAgent",
+  "rama": "feat/pruebas-backend",
+  "commit": "a3cb58922d04aec1923c6bc13fba92f2f269e676",
+  "QAGENT_FAKE_LLM": "1",
+  "corridas": 1,
+  "casos": 14,
+  "pasan": 12,
+  "duracion_s": 606.8,
+  "archivos_e2e": [
+    "tests/orchestrator/test_hu11_banco_simulado.py",
+    "tests/sandbox/test_en09_evidencia_banco.py",
+    "tests/sandbox/test_issue70_evidencia_banco.py",
+    "tests/orchestrator/test_en15_banco_api.py",
+    "tests/sandbox/test_java_corrida_entrada_docker.py",
+    "tests/sandbox/test_ep174_java_integrado_docker.py",
+    "tests/sandbox/test_pit_corrida_docker.py",
+    "tests/sandbox/test_spring_corrida_docker.py",
+    "tests/sandbox/test_issue310_gradle_app_docker.py",
+    "tests/sandbox/test_javascript_corrida_docker.py",
+    "tests/sandbox/test_react_corrida_docker.py"
+  ],
+  "archivos_sha256": {
+    "e2e_casos.csv": "e6d9e8aef7fb88f1202fcebfcda03c9481fc725f1c86214b58ef1ab14be6e90d",
+    "e2e_por_lenguaje.csv": "7264015792e11516e45f2dbe92bcb47d4803c31da376ef85a7aaad9e0fadcca8"
+  }
+}

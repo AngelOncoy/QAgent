@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="2" skipped="0" tests="14" time="605.111" timestamp="2026-12-15T10:41:59.190822-05:00" hostname="LAPTOP-BHG0JOE3"><testcase classname="tests.orchestrator.test_hu11_banco_simulado" name="test_banco_con_ia_simulada_detecta_los_bugs_sembrados" time="13.380" /><testcase classname="tests.sandbox.test_en09_evidencia_banco" name="test_mutmut_solo_sobre_criticas_aprobadas_del_banco" time="20.909" /><testcase classname="tests.sandbox.test_issue70_evidencia_banco" name="test_repetir_con_mutacion_real_reutiliza_y_respeta_los_cambios" time="42.657" /><testcase classname="tests.orchestrator.test_en15_banco_api" name="test_banco_api_generado_detecta_exactamente_los_tres_bugs" time="18.025" /><testcase classname="tests.orchestrator.test_en15_banco_api" name="test_dependency_overrides_se_restauran_despues_del_test_en_sandbox[POST /items-0-4 passed]" time="2.722" /><testcase classname="tests.orchestrator.test_en15_banco_api" name="test_dependency_overrides_se_restauran_despues_del_test_en_sandbox[GET /items/{item_id}-1-1 failed, 3 passed]" time="3.622" /><testcase classname="tests.sandbox.test_java_corrida_entrada_docker" name="test_entrada_de_corrida_java_guarda_resultados_para_la_aplicacion" time="20.710"><failure message="AssertionError: assert 0 == 1&#10;[+2 more lines; full report in element text]">cliente_docker = &lt;docker.client.DockerClient object at 0x000001730485FAD0&gt;
+tmp_path = WindowsPath('C:/qt/pytest-of-ADRIAN/pytest-0/test_entrada_de_corrida_java_g0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x0000017307026B10&gt;
+
+    #x1B[0m#x1B[94mdef#x1B[39;49;00m#x1B[90m #x1B[39;49;00m#x1B[92mtest_entrada_de_corrida_java_guarda_resultados_para_la_aplicacion#x1B[39;49;00m(#x1B[90m#x1B[39;49;00m
+        cliente_docker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch#x1B[90m#x1B[39;49;00m
+    ) -&gt; #x1B[94mNone#x1B[39;49;00m:#x1B[90m#x1B[39;49;00m
+    #x1B[90m    #x1B[39;49;00m#x1B[33m"""El backend selecciona Java, ejecuta y persiste sin sustituir los agentes."""#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        #x1B[94mif#x1B[39;49;00m #x1B[95mnot#x1B[39;49;00m _imagen_existe(cliente_docker, IMAGEN_JAVA):#x1B[90m#x1B[39;49;00m
+            pytest.skip(#x1B[33m"#x1B[39;49;00m#x1B[33mFalta qagent-sandbox:java.#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m)#x1B[90m#x1B[39;49;00m
+        proyecto = tmp_path / #x1B[33m"#x1B[39;49;00m#x1B[33mbanco-app#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        shutil.copytree(RAIZ / #x1B[33m"#x1B[39;49;00m#x1B[33mbench_java/src#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m, proyecto / #x1B[33m"#x1B[39;49;00m#x1B[33msrc#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m)#x1B[90m#x1B[39;49;00m
+        shutil.copyfile(#x1B[90m#x1B[39;49;00m
+            RAIZ / #x1B[33m"#x1B[39;49;00m#x1B[33msrc/qagent/sandbox/java/calentamiento/pom.xml#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m, proyecto / #x1B[33m"#x1B[39;49;00m#x1B[33mpom.xml#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        )#x1B[90m#x1B[39;49;00m
+        originales = {#x1B[90m#x1B[39;49;00m
+            p.relative_to(proyecto): p.read_bytes()#x1B[90m#x1B[39;49;00m
+            #x1B[94mfor#x1B[39;49;00m p #x1B[95min#x1B[39;49;00m proyecto.rglob(#x1B[33m"#x1B[39;49;00m#x1B[33m*#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m)#x1B[90m#x1B[39;49;00m
+            #x1B[94mif#x1B[39;49;00m p.is_file()#x1B[90m#x1B[39;49;00m
+        }#x1B[90m#x1B[39;49;00m
+        AlmacenProyecto(proyecto).inicializar()#x1B[90m#x1B[39;49;00m
+        objetivo = #x1B[33m"#x1B[39;49;00m#x1B[33mBancoCorrecto.sumarPrecios#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        entrada, esperado, _ = CASOS[objetivo]#x1B[90m#x1B[39;49;00m
+        planner = FakeLLMClient(#x1B[90m#x1B[39;49;00m
+            grabaciones={#x1B[90m#x1B[39;49;00m
+                #x1B[33m"#x1B[39;49;00m#x1B[33mBancoCorrecto.java::#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m + objetivo: [#x1B[90m#x1B[39;49;00m
+                    {#x1B[90m#x1B[39;49;00m
+                        #x1B[33m"#x1B[39;49;00m#x1B[33mid#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: #x1B[33m"#x1B[39;49;00m#x1B[33mcontrato#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m,#x1B[90m#x1B[39;49;00m
+                        #x1B[33m"#x1B[39;49;00m#x1B[33mentrada#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: entrada,#x1B[90m#x1B[39;49;00m
+                        #x1B[33m"#x1B[39;49;00m#x1B[33mvalor_esperado#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: esperado,#x1B[90m#x1B[39;49;00m
+                        #x1B[33m"#x1B[39;49;00m#x1B[33morigen#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: #x1B[33m"#x1B[39;49;00m#x1B[33mdocstring#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m,#x1B[90m#x1B[39;49;00m
+                        #x1B[33m"#x1B[39;49;00m#x1B[33mcategoria#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: #x1B[33m"#x1B[39;49;00m#x1B[33mnormal#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m,#x1B[90m#x1B[39;49;00m
+                    }#x1B[90m#x1B[39;49;00m
+                ]#x1B[90m#x1B[39;49;00m
+            }#x1B[90m#x1B[39;49;00m
+        )#x1B[90m#x1B[39;49;00m
+        generator = ClienteJavaGrabado()#x1B[90m#x1B[39;49;00m
+    #x1B[90m#x1B[39;49;00m
+        #x1B[94mclass#x1B[39;49;00m#x1B[90m #x1B[39;49;00m#x1B[04m#x1B[92mClienteGrabado#x1B[39;49;00m:#x1B[90m#x1B[39;49;00m
+    #x1B[90m        #x1B[39;49;00m#x1B[33m"""Respuestas del proveedor grabadas; las decisiones de agentes son reales."""#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+    #x1B[90m#x1B[39;49;00m
+            #x1B[94mdef#x1B[39;49;00m#x1B[90m #x1B[39;49;00m#x1B[92mgenerar#x1B[39;49;00m(#x1B[96mself#x1B[39;49;00m, prompt: #x1B[96mstr#x1B[39;49;00m, rol: #x1B[96mstr#x1B[39;49;00m = #x1B[33m"#x1B[39;49;00m#x1B[33mplanner#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m):#x1B[90m#x1B[39;49;00m
+    #x1B[90m            #x1B[39;49;00m#x1B[33m"""Entrega la respuesta grabada correspondiente al rol solicitado."""#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+                cliente = generator #x1B[94mif#x1B[39;49;00m rol == #x1B[33m"#x1B[39;49;00m#x1B[33mgenerator#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m #x1B[94melse#x1B[39;49;00m planner#x1B[90m#x1B[39;49;00m
+                #x1B[94mreturn#x1B[39;49;00m cliente.generar(prompt, rol=rol)#x1B[90m#x1B[39;49;00m
+    #x1B[90m#x1B[39;49;00m
+        monkeypatch.setattr(#x1B[90m#x1B[39;49;00m
+            #x1B[33m"#x1B[39;49;00m#x1B[33mqagent.orchestrator.corrida.crear_cliente#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m, #x1B[94mlambda#x1B[39;49;00m *a, **kw: ClienteGrabado()#x1B[90m#x1B[39;49;00m
+        )#x1B[90m#x1B[39;49;00m
+        config = cargar_configuracion(simulado=#x1B[94mTrue#x1B[39;49;00m).config#x1B[90m#x1B[39;49;00m
+        #x1B[94massert#x1B[39;49;00m config #x1B[95mis#x1B[39;49;00m #x1B[95mnot#x1B[39;49;00m #x1B[94mNone#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        modulo = #x1B[33m"#x1B[39;49;00m#x1B[33msrc/main/java/org/qagent/bench/BancoCorrecto.java#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        eventos = []#x1B[90m#x1B[39;49;00m
+        resumen = ejecutar_corrida(#x1B[90m#x1B[39;49;00m
+            proyecto,#x1B[90m#x1B[39;49;00m
+            #x1B[33m"#x1B[39;49;00m#x1B[33mstd#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m,#x1B[90m#x1B[39;49;00m
+            config,#x1B[90m#x1B[39;49;00m
+            #x1B[94mNone#x1B[39;49;00m,#x1B[90m#x1B[39;49;00m
+            simulado=#x1B[94mTrue#x1B[39;49;00m,#x1B[90m#x1B[39;49;00m
+            preparar_imagen=#x1B[94mlambda#x1B[39;49;00m ruta: IMAGEN_JAVA,#x1B[90m#x1B[39;49;00m
+            al_evento=eventos.append,#x1B[90m#x1B[39;49;00m
+            seleccion=[{#x1B[33m"#x1B[39;49;00m#x1B[33mruta#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: modulo, #x1B[33m"#x1B[39;49;00m#x1B[33mfunciones#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: [objetivo], #x1B[33m"#x1B[39;49;00m#x1B[33mendpoints#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: []}],#x1B[90m#x1B[39;49;00m
+        )#x1B[90m#x1B[39;49;00m
+        #x1B[94massert#x1B[39;49;00m resumen.estado == FIN, resumen.motivo#x1B[90m#x1B[39;49;00m
+        #x1B[94massert#x1B[39;49;00m resumen.aceptadas == resumen.total_procesados == #x1B[94m1#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        #x1B[94massert#x1B[39;49;00m resumen.bugs_detectados == resumen.estancadas == resumen.sin_veredicto == #x1B[94m0#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        #x1B[94massert#x1B[39;49;00m resumen.tokens == #x1B[94m0#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        results = json.loads((Path(resumen.carpeta) / #x1B[33m"#x1B[39;49;00m#x1B[33mresults.json#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m).read_text(#x1B[33m"#x1B[39;49;00m#x1B[33mutf-8#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m))#x1B[90m#x1B[39;49;00m
+        [guardado] = results[#x1B[33m"#x1B[39;49;00m#x1B[33mobjetivos#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m]#x1B[90m#x1B[39;49;00m
+        #x1B[94massert#x1B[39;49;00m guardado[#x1B[33m"#x1B[39;49;00m#x1B[33mfuncion#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m] == objetivo#x1B[90m#x1B[39;49;00m
+        #x1B[94massert#x1B[39;49;00m guardado[#x1B[33m"#x1B[39;49;00m#x1B[33mlenguaje#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m] == #x1B[33m"#x1B[39;49;00m#x1B[33mjava#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        #x1B[94massert#x1B[39;49;00m guardado[#x1B[33m"#x1B[39;49;00m#x1B[33mdecision#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m] == #x1B[33m"#x1B[39;49;00m#x1B[33maccept#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        #x1B[94massert#x1B[39;49;00m guardado[#x1B[33m"#x1B[39;49;00m#x1B[33mmetricas#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m][#x1B[33m"#x1B[39;49;00m#x1B[33mcobertura_lineas#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m] == #x1B[94m100.0#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        #x1B[94massert#x1B[39;49;00m vista_reporte(results, #x1B[94mNone#x1B[39;49;00m)[#x1B[33m"#x1B[39;49;00m#x1B[33mfunciones#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m][#x1B[94m0#x1B[39;49;00m][#x1B[33m"#x1B[39;49;00m#x1B[33mlenguaje#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m] == #x1B[33m"#x1B[39;49;00m#x1B[33mjava#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        #x1B[94massert#x1B[39;49;00m eventos[-#x1B[94m1#x1B[39;49;00m][#x1B[33m"#x1B[39;49;00m#x1B[33mtipo#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m] == #x1B[33m"#x1B[39;49;00m#x1B[33mfin#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        run_repetida = AlmacenProyecto(proyecto).crear_run(tipos_prueba=[#x1B[33m"#x1B[39;49;00m#x1B[33mfuncion#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m])#x1B[90m#x1B[39;49;00m
+        repetida = ejecutar_regresion(#x1B[90m#x1B[39;49;00m
+            proyecto,#x1B[90m#x1B[39;49;00m
+            #x1B[33m"#x1B[39;49;00m#x1B[33mreg#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m,#x1B[90m#x1B[39;49;00m
+            config,#x1B[90m#x1B[39;49;00m
+            run_id=run_repetida[#x1B[33m"#x1B[39;49;00m#x1B[33mrun_id#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m],#x1B[90m#x1B[39;49;00m
+            preparar_imagen=#x1B[94mlambda#x1B[39;49;00m ruta: IMAGEN_JAVA,#x1B[90m#x1B[39;49;00m
+        )#x1B[90m#x1B[39;49;00m
+        #x1B[94massert#x1B[39;49;00m repetida.estado == FIN, repetida.motivo#x1B[90m#x1B[39;49;00m
+&gt;       #x1B[94massert#x1B[39;49;00m repetida.aceptadas == repetida.total_procesados == #x1B[94m1#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+#x1B[1m#x1B[31mE       AssertionError: assert 0 == 1#x1B[0m
+#x1B[1m#x1B[31mE        +  where 0 = ResumenCorrida(run_id='20261215-104402-21ca', estado='fin', motivo=None, total_funciones=1, aceptadas=0, bugs_detectados=0, estancadas=0, sin_veredicto=0, tokens=0, tokens_reales=0, tokens_estimados=0, costo_usd=0.0, carpeta='C:\\qt\\pytest-of-ADRIAN\\pytest-0\\test_entrada_de_corrida_java_g0\\banco-app\\.qagent\\runs\\20261215-104402-21ca', duracion_s=0.062, requieren_corrida_nueva=1, inicio='2026-12-15T15:44:02.201Z', fin='2026-12-15T15:44:02.273Z', duracion_etapas={'planner': 0.0, 'generator': 0.0, 'reviewer': 0.0, 'sandbox': 0.0, 'pytest': 0.0}, cancelada=False, total_seleccionados=1, total_elegibles=1, total_procesados=1, total_pendientes=0, tipo_terminacion='completada', objetivos_omitidos=0, construccion=None, recursos=None).aceptadas#x1B[0m
+#x1B[1m#x1B[31mE        +  and   1 = ResumenCorrida(run_id='20261215-104402-21ca', estado='fin', motivo=None, total_funciones=1, aceptadas=0, bugs_detectados=0, estancadas=0, sin_veredicto=0, tokens=0, tokens_reales=0, tokens_estimados=0, costo_usd=0.0, carpeta='C:\\qt\\pytest-of-ADRIAN\\pytest-0\\test_entrada_de_corrida_java_g0\\banco-app\\.qagent\\runs\\20261215-104402-21ca', duracion_s=0.062, requieren_corrida_nueva=1, inicio='2026-12-15T15:44:02.201Z', fin='2026-12-15T15:44:02.273Z', duracion_etapas={'planner': 0.0, 'generator': 0.0, 'reviewer': 0.0, 'sandbox': 0.0, 'pytest': 0.0}, cancelada=False, total_seleccionados=1, total_elegibles=1, total_procesados=1, total_pendientes=0, tipo_terminacion='completada', objetivos_omitidos=0, construccion=None, recursos=None).total_procesados#x1B[0m
+
+#x1B[1m#x1B[31mtests\sandbox\test_java_corrida_entrada_docker.py#x1B[0m:102: AssertionError</failure></testcase><testcase classname="tests.sandbox.test_ep174_java_integrado_docker" name="test_banco_original_desde_escritorio_hasta_resultados_y_regresion" time="151.990" /><testcase classname="tests.sandbox.test_pit_corrida_docker" name="test_profundo_java_usa_pit_y_regresion_reutiliza_score" time="1.922"><failure message="AssertionError: La configuración Maven no permite construir los módulos seleccionados. No se llamó a la IA. Detalle técnico: .qagent/runs/20261215-104634-5e46/construccion.log&#10;assert 'fallo_controlado' == 'fin'&#10;  &#10;  #x1B[0m#x1B[91m- fin#x1B[39;49;00m#x1B[90m#x1B[39;49;00m&#10;  #x1B[92m+ fallo_controlado#x1B[39;49;00m#x1B[90m#x1B[39;49;00m">cliente_docker = &lt;docker.client.DockerClient object at 0x000001730485FAD0&gt;
+tmp_path = WindowsPath('C:/qt/pytest-of-ADRIAN/pytest-0/test_profundo_java_usa_pit_y_r0')
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x00000173071BA550&gt;
+
+    #x1B[0m#x1B[94mdef#x1B[39;49;00m#x1B[90m #x1B[39;49;00m#x1B[92mtest_profundo_java_usa_pit_y_regresion_reutiliza_score#x1B[39;49;00m(#x1B[90m#x1B[39;49;00m
+        cliente_docker, tmp_path: Path, monkeypatch: pytest.MonkeyPatch#x1B[90m#x1B[39;49;00m
+    ) -&gt; #x1B[94mNone#x1B[39;49;00m:#x1B[90m#x1B[39;49;00m
+    #x1B[90m    #x1B[39;49;00m#x1B[33m"""JUnit aprueba, PIT muta solo la crítica y la segunda corrida usa su caché."""#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        #x1B[94mif#x1B[39;49;00m #x1B[95mnot#x1B[39;49;00m _imagen_existe(cliente_docker, IMAGEN_JAVA):#x1B[90m#x1B[39;49;00m
+            pytest.skip(#x1B[33m"#x1B[39;49;00m#x1B[33mFalta qagent-sandbox:java; no se validó PIT real.#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m)#x1B[90m#x1B[39;49;00m
+        proyecto = tmp_path / #x1B[33m"#x1B[39;49;00m#x1B[33mjava#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        fuente = proyecto / MODULO#x1B[90m#x1B[39;49;00m
+        fuente.parent.mkdir(parents=#x1B[94mTrue#x1B[39;49;00m)#x1B[90m#x1B[39;49;00m
+        fuente.write_text(FUENTE, encoding=#x1B[33m"#x1B[39;49;00m#x1B[33mutf-8#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m)#x1B[90m#x1B[39;49;00m
+        pom = ET.fromstring(#x1B[90m#x1B[39;49;00m
+            (RAIZ / #x1B[33m"#x1B[39;49;00m#x1B[33msrc/qagent/sandbox/java/calentamiento/pom.xml#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m).read_text(#x1B[33m"#x1B[39;49;00m#x1B[33mutf-8#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m)#x1B[90m#x1B[39;49;00m
+        )#x1B[90m#x1B[39;49;00m
+        plugins = pom.find(#x1B[33m"#x1B[39;49;00m#x1B[33m{#x1B[39;49;00m#x1B[33m*}build/#x1B[39;49;00m#x1B[33m{#x1B[39;49;00m#x1B[33m*}plugins#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m)#x1B[90m#x1B[39;49;00m
+        #x1B[94mfor#x1B[39;49;00m plugin #x1B[95min#x1B[39;49;00m #x1B[96mlist#x1B[39;49;00m(plugins):#x1B[90m#x1B[39;49;00m
+            #x1B[94mif#x1B[39;49;00m plugin.findtext(#x1B[33m"#x1B[39;49;00m#x1B[33m{#x1B[39;49;00m#x1B[33m*}artifactId#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m) == #x1B[33m"#x1B[39;49;00m#x1B[33mpitest-maven#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m:#x1B[90m#x1B[39;49;00m
+                plugins.remove(plugin)#x1B[90m#x1B[39;49;00m
+        ET.ElementTree(pom).write(#x1B[90m#x1B[39;49;00m
+            proyecto / #x1B[33m"#x1B[39;49;00m#x1B[33mpom.xml#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m, encoding=#x1B[33m"#x1B[39;49;00m#x1B[33mutf-8#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m, xml_declaration=#x1B[94mTrue#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        )#x1B[90m#x1B[39;49;00m
+        originales = {#x1B[90m#x1B[39;49;00m
+            p.relative_to(proyecto): p.read_bytes()#x1B[90m#x1B[39;49;00m
+            #x1B[94mfor#x1B[39;49;00m p #x1B[95min#x1B[39;49;00m proyecto.rglob(#x1B[33m"#x1B[39;49;00m#x1B[33m*#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m)#x1B[90m#x1B[39;49;00m
+            #x1B[94mif#x1B[39;49;00m p.is_file()#x1B[90m#x1B[39;49;00m
+        }#x1B[90m#x1B[39;49;00m
+        almacen = AlmacenProyecto(proyecto)#x1B[90m#x1B[39;49;00m
+        almacen.inicializar()#x1B[90m#x1B[39;49;00m
+        planner = FakeLLMClient(#x1B[90m#x1B[39;49;00m
+            grabaciones={#x1B[90m#x1B[39;49;00m
+                #x1B[33m"#x1B[39;49;00m#x1B[33mCriticos.java::#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m + OBJETIVO: [#x1B[90m#x1B[39;49;00m
+                    {#x1B[90m#x1B[39;49;00m
+                        #x1B[33m"#x1B[39;49;00m#x1B[33mid#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: #x1B[33m"#x1B[39;49;00m#x1B[33mnormal#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m,#x1B[90m#x1B[39;49;00m
+                        #x1B[33m"#x1B[39;49;00m#x1B[33mentrada#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: {#x1B[33m"#x1B[39;49;00m#x1B[33mvalor#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: #x1B[94m20#x1B[39;49;00m},#x1B[90m#x1B[39;49;00m
+                        #x1B[33m"#x1B[39;49;00m#x1B[33mvalor_esperado#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: #x1B[94m40#x1B[39;49;00m,#x1B[90m#x1B[39;49;00m
+                        #x1B[33m"#x1B[39;49;00m#x1B[33morigen#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: #x1B[33m"#x1B[39;49;00m#x1B[33mdocstring#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m,#x1B[90m#x1B[39;49;00m
+                        #x1B[33m"#x1B[39;49;00m#x1B[33mcategoria#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: #x1B[33m"#x1B[39;49;00m#x1B[33mnormal#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m,#x1B[90m#x1B[39;49;00m
+                    }#x1B[90m#x1B[39;49;00m
+                ]#x1B[90m#x1B[39;49;00m
+            }#x1B[90m#x1B[39;49;00m
+        )#x1B[90m#x1B[39;49;00m
+        generator = ClienteJUnitGrabado(PRUEBA)#x1B[90m#x1B[39;49;00m
+    #x1B[90m#x1B[39;49;00m
+        #x1B[94mclass#x1B[39;49;00m#x1B[90m #x1B[39;49;00m#x1B[04m#x1B[92mClienteGrabado#x1B[39;49;00m:#x1B[90m#x1B[39;49;00m
+    #x1B[90m        #x1B[39;49;00m#x1B[33m"""Sustituye respuestas de IA, nunca agentes, guardrail o motores de ejecución."""#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+    #x1B[90m#x1B[39;49;00m
+            #x1B[94mdef#x1B[39;49;00m#x1B[90m #x1B[39;49;00m#x1B[92mgenerar#x1B[39;49;00m(#x1B[96mself#x1B[39;49;00m, prompt: #x1B[96mstr#x1B[39;49;00m, rol: #x1B[96mstr#x1B[39;49;00m = #x1B[33m"#x1B[39;49;00m#x1B[33mplanner#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m):#x1B[90m#x1B[39;49;00m
+    #x1B[90m            #x1B[39;49;00m#x1B[33m"""Devuelve una respuesta reproducible con cero tokens."""#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+                #x1B[94mreturn#x1B[39;49;00m (generator #x1B[94mif#x1B[39;49;00m rol == #x1B[33m"#x1B[39;49;00m#x1B[33mgenerator#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m #x1B[94melse#x1B[39;49;00m planner).generar(#x1B[90m#x1B[39;49;00m
+                    prompt, rol=rol#x1B[90m#x1B[39;49;00m
+                )#x1B[90m#x1B[39;49;00m
+    #x1B[90m#x1B[39;49;00m
+        monkeypatch.setattr(#x1B[90m#x1B[39;49;00m
+            #x1B[33m"#x1B[39;49;00m#x1B[33mqagent.orchestrator.corrida.crear_cliente#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m, #x1B[94mlambda#x1B[39;49;00m *a, **kw: ClienteGrabado()#x1B[90m#x1B[39;49;00m
+        )#x1B[90m#x1B[39;49;00m
+        config = cargar_configuracion(simulado=#x1B[94mTrue#x1B[39;49;00m).config#x1B[90m#x1B[39;49;00m
+        #x1B[94massert#x1B[39;49;00m config #x1B[95mis#x1B[39;49;00m #x1B[95mnot#x1B[39;49;00m #x1B[94mNone#x1B[39;49;00m#x1B[90m#x1B[39;49;00m
+        seleccion = [#x1B[90m#x1B[39;49;00m
+            {#x1B[90m#x1B[39;49;00m
+                #x1B[33m"#x1B[39;49;00m#x1B[33mruta#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: MODULO,#x1B[90m#x1B[39;49;00m
+                #x1B[33m"#x1B[39;49;00m#x1B[33mfunciones#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: [OBJETIVO],#x1B[90m#x1B[39;49;00m
+                #x1B[33m"#x1B[39;49;00m#x1B[33mendpoints#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: [],#x1B[90m#x1B[39;49;00m
+                #x1B[33m"#x1B[39;49;00m#x1B[33mcriticas#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m: [OBJETIVO],#x1B[90m#x1B[39;49;00m
+            }#x1B[90m#x1B[39;49;00m
+        ]#x1B[90m#x1B[39;49;00m
+        eventos = []#x1B[90m#x1B[39;49;00m
+        corrida = ejecutar_corrida(#x1B[90m#x1B[39;49;00m
+            proyecto,#x1B[90m#x1B[39;49;00m
+            #x1B[33m"#x1B[39;49;00m#x1B[33mdeep#x1B[39;49;00m#x1B[33m"#x1B[39;49;00m,#x1B[90m#x1B[39;49;00m
+            config,#x1B[90m#x1B[39;49;00m
+            #x1B[94mNone#x1B[39;49;00m,#x1B[90m#x1B[39;49;00m
+            simulado=#x1B[94mTrue#x1B[39;49;00m,#x1B[90m#x1B[39;49;00m
+            seleccion=seleccion,#x1B[90m#x1B[39;49;00m
+            preparar_imagen=#x1B[94mlambda#x1B[39;49;00m ruta: IMAGEN_JAVA,#x1B[90m#x1B[39;49;00m
+            al_evento=eventos.append,#x1B[90m#x1B[39;49;00m
+        )#x1B[90m#x1B[39;49;00m
+&gt;       #x1B[94massert#x1B[39;49;00m corrida.estado == FIN, corrida.motivo#x1B[90m#x1B[39;49;00m
+#x1B[1m#x1B[31mE       AssertionError: La configuración Maven no permite construir los módulos seleccionados. No se llamó a la IA. Detalle técnico: .qagent/runs/20261215-104634-5e46/construccion.log#x1B[0m
+#x1B[1m#x1B[31mE       assert 'fallo_controlado' == 'fin'#x1B[0m
+#x1B[1m#x1B[31mE         #x1B[0m
+#x1B[1m#x1B[31mE         #x1B[0m#x1B[91m- fin#x1B[39;49;00m#x1B[90m#x1B[39;49;00m#x1B[0m
+#x1B[1m#x1B[31mE         #x1B[92m+ fallo_controlado#x1B[39;49;00m#x1B[90m#x1B[39;49;00m#x1B[0m
+
+#x1B[1m#x1B[31mtests\sandbox\test_pit_corrida_docker.py#x1B[0m:105: AssertionError</failure></testcase><testcase classname="tests.sandbox.test_spring_corrida_docker" name="test_corrida_spring_real_detecta_bug_y_omite_sin_declaracion" time="62.156" /><testcase classname="tests.sandbox.test_issue310_gradle_app_docker" name="test_corrida_real_y_regresion_sin_ia[gradle-humo-False]" time="117.436" /><testcase classname="tests.sandbox.test_issue310_gradle_app_docker" name="test_corrida_real_y_regresion_sin_ia[gradle.kts-std-True]" time="120.602" /><testcase classname="tests.sandbox.test_javascript_corrida_docker" name="test_corrida_banco_js_ts_detecta_tres_bugs_y_guarda_metricas" time="9.160" /><testcase classname="tests.sandbox.test_react_corrida_docker" name="test_corrida_react_aprueba_boton_detecta_bug_y_omite_sin_oraculo" time="18.519" /></testsuite></testsuites>
