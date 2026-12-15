@@ -1,0 +1,9 @@
+tipo,archivos,pruebas,pasan,fallan,tasa_aprobacion_%,repeticiones,mismo_resultado_en_todas,tiempo_medio_s,tiempo_desv_s,cobertura
+Unitaria,145,2574,2569,0,99.81,27,True,64.75,6.1,
+Integración,13,153,153,0,100.0,27,True,0.95,0.08,
+Agentes,100,1300,1300,0,100.0,27,True,97.62,8.18,
+Funcional,79,612,612,0,100.0,27,True,9.47,0.67,
+Humo,5,115,115,0,100.0,27,True,0.74,0.15,
+Caja negra,89,890,890,0,100.0,27,True,10.87,0.81,
+Caja blanca,248,3749,3744,0,99.87,27,True,161.93,13.4,91.9 % líneas · 84.7 % ramas
+Carga,1,5,5,0,100.0,27,True,4.76,0.21,500–10000 funciones
