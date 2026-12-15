@@ -1,0 +1,17 @@
+requerimiento,archivos,pruebas,pasan,resultado
+RF-01 Abrir carpeta o URL Git,6,113,113,Cumple
+RF-02 Analizar sin ejecutar fuentes,9,152,152,Cumple
+RF-03 Seleccionar objetivos y críticas,14,75,75,Cumple
+RF-04 Elegir tipo y perfil,29,105,105,Cumple
+RF-05 Planificar con procedencia,6,133,133,Cumple
+RF-06 Generar pruebas,3,53,53,Cumple
+RF-07 Ejecutar sin red en sandbox,2,7,7,Cumple
+RF-08 Limitar intentos,51,398,398,Cumple
+RF-09 Rechazar debilitamientos,17,142,142,Cumple
+RF-10 Medir mutación,25,151,151,Cumple
+RF-11 Registrar consumo y presupuesto,3,23,23,Cumple
+RF-12 Mostrar progreso y métricas,19,40,40,Cumple
+RF-13 Historial y exportación,35,95,95,Cumple
+RF-14 Reutilizar artefactos,7,38,38,Cumple
+"RF-15 Adaptar Python, JS, TS y Java",47,969,966,Revisar
+RF-16 Explicar hallazgos,15,160,160,Cumple
