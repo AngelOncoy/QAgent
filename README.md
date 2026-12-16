@@ -12,6 +12,7 @@
 ![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-1b1e23)
 ![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-1b1e23)
 [![Licencia MIT](https://img.shields.io/badge/licencia-MIT-1b1e23)](https://github.com/AngelOncoy/QAgent/blob/develop/LICENSE)
+[![Datos CC BY 4.0](https://img.shields.io/badge/datos-CC%20BY%204.0-1b1e23)](https://github.com/AngelOncoy/QAgent/blob/develop/LICENSE-DATA)
 
 ### Encuentra lo que falla. Conserva lo que funciona.
 
@@ -176,4 +177,5 @@ Castillo Pezo, Mateo · Oncoy Patricio, Angel · Rodríguez Malca, Rodrigo · Sa
 
 ## Licencia
 
-[MIT](https://github.com/AngelOncoy/QAgent/blob/develop/LICENSE).
+- **Código:** [MIT](https://github.com/AngelOncoy/QAgent/blob/develop/LICENSE).
+- **Datos y resultados de evaluación** (`docs/pruebas/`, resultados y descripciones de los bancos, salidas de los cuadernos): [CC BY 4.0](https://github.com/AngelOncoy/QAgent/blob/develop/LICENSE-DATA). El archivo detalla qué cubre cada licencia.

@@ -1,0 +1,41 @@
+Licencia de los datos de QAgent
+================================
+
+Copyright (c) 2026 Angel Mauricio Oncoy Patricio, Mateo Castillo Pezo,
+Rodrigo Rodríguez Malca y Adrián Sanchez Vargas (equipo QAgent)
+
+Los datos y resultados de evaluación de este repositorio se publican bajo la
+licencia Creative Commons Atribución 4.0 Internacional (CC BY 4.0):
+
+    https://creativecommons.org/licenses/by/4.0/legalcode.es
+
+Puedes copiarlos, redistribuirlos, adaptarlos y usarlos con cualquier fin,
+incluso comercial, siempre que cites al equipo QAgent, enlaces esta licencia e
+indiques si hiciste cambios. Se ofrecen tal cual, sin garantías.
+
+Qué cubre esta licencia
+-----------------------
+
+- Resultados de las pruebas: todo `docs/pruebas/` salvo el código (CSV, JSON,
+  logs, JUnit, reportes HTML, gráficos y `evidencia_detallada.zip`).
+- Resultados de los bancos: `bench/resultados_*.json`,
+  `bench/multilenguaje/resultados_*.json`, `bench_explicador/resultados/` y
+  `bench_recomendador/resultados/`.
+- Descripción de los defectos sembrados, casos y rúbricas: `bugs.md`,
+  `casos.md` y `rubrica.md` de las carpetas `bench*/`.
+- Las salidas guardadas dentro de los cuadernos de `notebooks/`.
+
+Qué no cubre
+------------
+
+- El código fuente, incluido el de los bancos (`.py`, `.js`, `.ts`, `.java`,
+  `pom.xml`, archivos de Gradle) y las celdas de código de los cuadernos: está
+  bajo la licencia MIT del archivo `LICENSE`.
+- Los proyectos de terceros usados en evaluaciones (por ejemplo appkit-commons
+  o drawdb): conservan la licencia de sus autores y no se redistribuyen aquí.
+
+Cómo citar
+----------
+
+Equipo QAgent (2026). Datos de evaluación de QAgent, versión 0.3.0.
+https://github.com/AngelOncoy/QAgent. Licencia CC BY 4.0.
