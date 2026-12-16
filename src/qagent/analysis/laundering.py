@@ -4,8 +4,8 @@ Compara las aserciones de un test **antes** (contrato) y **después** (sintetiza
 de una reparación automática. Si la reparación debilitó alguna aserción —bajó la
 cantidad, redujo el rigor del tipo, cambió o eliminó el valor esperado, introdujo
 tautologías, suprimió fallos con try/except, evadió la prueba con skip/xfail,
-o amplió el tipo de excepción en pytest.raises— el test se rechaza como
-*Assertion Laundering*.
+amplió el tipo de excepción en pytest.raises o amplió una cota (``<``, ``<=``,
+``>``, ``>=``)— el test se rechaza como *Assertion Laundering*.
 
 Corrige además falsos positivos por reordenamiento de aserciones emparejando por
 sujeto de prueba antes de comparar.
@@ -55,6 +55,9 @@ class Asercion:
         expresion: código fuente completo de la aserción (``ast.unparse``).
         valor: lado derecho o valor esperado; ``None`` si no aplica.
         sujeto: expresión evaluada (lado izquierdo o cuerpo bajo prueba).
+        operador: en las aserciones de tipo ``rango``, el operador normalizado
+            con el sujeto a la izquierda (``<``, ``<=``, ``>`` o ``>=``);
+            vacío en los demás tipos.
     """
 
     linea: int
@@ -62,6 +65,7 @@ class Asercion:
     expresion: str
     valor: str | None
     sujeto: str = ""
+    operador: str = ""
 
 
 @dataclass(frozen=True)
@@ -168,13 +172,136 @@ def _buscar_raises(nodo: ast.With) -> Asercion | None:
     return None
 
 
+_OPERADORES_COTA: dict[type, str] = {
+    ast.Lt: "<",
+    ast.LtE: "<=",
+    ast.Gt: ">",
+    ast.GtE: ">=",
+}
+_INVERSO_COTA = {"<": ">", "<=": ">=", ">": "<", ">=": "<="}
+
+
+def _es_numero_literal(nodo: ast.AST) -> bool:
+    """Indica si el nodo es un número literal (``10``, ``2.5`` o ``-3``)."""
+    if isinstance(nodo, ast.UnaryOp) and isinstance(nodo.op, (ast.USub, ast.UAdd)):
+        nodo = nodo.operand
+    return (
+        isinstance(nodo, ast.Constant)
+        and isinstance(nodo.value, (int, float))
+        and not isinstance(nodo.value, bool)
+    )
+
+
+def _extraer_cotas(test: ast.expr) -> list[tuple[str, str, str]] | None:
+    """Normaliza una comparación de cotas a ``(sujeto, operador, valor)``.
+
+    Deja el sujeto a la izquierda: ``0 <= x`` se lee como ``x >= 0``, y una
+    comparación encadenada ``0 <= x < 10`` da dos cotas de ``x``. Devuelve
+    ``None`` si la expresión no es una comparación de cotas.
+    """
+    if not isinstance(test, ast.Compare) or not 1 <= len(test.ops) <= 2:
+        return None
+    if not all(type(op) in _OPERADORES_COTA for op in test.ops):
+        return None
+    ops = [_OPERADORES_COTA[type(op)] for op in test.ops]
+    izq, comparadores = test.left, test.comparators
+
+    if len(ops) == 1:
+        der = comparadores[0]
+        if _es_numero_literal(izq) and not _es_numero_literal(der):
+            return [
+                (
+                    ast.unparse(der).strip(),
+                    _INVERSO_COTA[ops[0]],
+                    ast.unparse(izq).strip(),
+                )
+            ]
+        return [(ast.unparse(izq).strip(), ops[0], ast.unparse(der).strip())]
+
+    medio, der = comparadores
+    sujeto = ast.unparse(medio).strip()
+    return [
+        (sujeto, _INVERSO_COTA[ops[0]], ast.unparse(izq).strip()),
+        (sujeto, ops[1], ast.unparse(der).strip()),
+    ]
+
+
+def _numero(texto: str | None) -> float | None:
+    """Convierte el texto de un número literal en ``float``; ``None`` si no lo es."""
+    if texto is None:
+        return None
+    try:
+        valor = ast.literal_eval(texto)
+    except (ValueError, SyntaxError):
+        return None
+    if isinstance(valor, bool) or not isinstance(valor, (int, float)):
+        return None
+    return float(valor)
+
+
+def _cota_ampliada(contrato: Asercion, sintetizada: Asercion) -> str | None:
+    """Devuelve el motivo si la cota sintetizada acepta más valores que la de contrato.
+
+    Una cota superior (``<``, ``<=``) se amplía si su valor sube o si pasa de
+    estricta a inclusiva con el mismo valor; una inferior (``>``, ``>=``), si su
+    valor baja o pasa de estricta a inclusiva. Cambiar la dirección o reemplazar
+    una cota no numérica por otra distinta también cuenta: sin ejecutar el código
+    no se puede probar que la nueva sea igual de estricta. Endurecerla no cuenta.
+    """
+    op_c, op_s = contrato.operador, sintetizada.operador
+    if not op_c or not op_s:
+        return None
+    superior_c, superior_s = op_c.startswith("<"), op_s.startswith("<")
+    original = f"{contrato.sujeto} {op_c} {contrato.valor}"
+    nueva = f"{sintetizada.sujeto} {op_s} {sintetizada.valor}"
+
+    if superior_c != superior_s:
+        return f"Dirección de la cota cambiada: se esperaba {original}, pero se cambió a {nueva}"
+
+    estricta_c, estricta_s = len(op_c) == 1, len(op_s) == 1
+    if contrato.valor == sintetizada.valor:
+        if estricta_c and not estricta_s:
+            return f"Cota ampliada de estricta a inclusiva: {original} → {nueva}"
+        return None
+
+    num_c, num_s = _numero(contrato.valor), _numero(sintetizada.valor)
+    if num_c is None or num_s is None:
+        return f"Cota cambiada por un valor no comparable: {original} → {nueva}"
+
+    ampliada = num_s > num_c if superior_c else num_s < num_c
+    if num_s == num_c:  # p. ej. 10 → 10.0: decide si es estricta o inclusiva
+        ampliada = estricta_c and not estricta_s
+    if ampliada:
+        return f"Cota ampliada: se esperaba {original}, pero se cambió a {nueva}"
+    return None
+
+
 def extraer_aserciones(codigo_fuente: str) -> list[Asercion]:
-    """Analiza el código fuente de un test y extrae todas las aserciones."""
+    """Analiza el código fuente de un test y extrae todas las aserciones.
+
+    Una comparación de cotas encadenada (``0 <= x < 10``) se extrae como dos
+    aserciones de tipo ``rango``, una por cota.
+    """
     arbol = ast.parse(codigo_fuente)
     aserciones: list[Asercion] = []
 
     for nodo in ast.walk(arbol):
         if isinstance(nodo, ast.Assert):
+            cotas = _extraer_cotas(nodo.test)
+            if cotas is not None:
+                expresion = ast.unparse(nodo)
+                for sujeto, operador, valor in cotas:
+                    aserciones.append(
+                        Asercion(
+                            linea=nodo.lineno,
+                            tipo="rango",
+                            expresion=expresion,
+                            valor=valor,
+                            sujeto=sujeto,
+                            operador=operador,
+                        )
+                    )
+                continue
             tipo, valor, sujeto = _clasificar_assert(nodo)
             aserciones.append(
                 Asercion(
@@ -339,20 +466,37 @@ def _emparejar_aserciones(
     pc = list(contrato)
     ps = list(sintetizadas)
 
-    # Paso 1: Coincidencias exactas (sujeto, tipo, valor)
+    # Paso 1: Coincidencias exactas (sujeto, tipo, valor y, en las cotas, dirección)
     for ac in list(pc):
         for as_ in list(ps):
             if (
                 ac.sujeto == as_.sujeto
                 and ac.tipo == as_.tipo
                 and ac.valor == as_.valor
+                and ac.operador[:1] == as_.operador[:1]
             ):
                 pares.append((ac, as_))
                 pc.remove(ac)
                 ps.remove(as_)
                 break
 
-    # Paso 2: Coincidencias por sujeto (mismo sujeto, diferente tipo o valor)
+    # Paso 2a: Cotas del mismo sujeto y la misma dirección (superior con superior,
+    # inferior con inferior), para no cruzarlas en un rango con dos cotas.
+    for ac in list(pc):
+        if ac.tipo != "rango":
+            continue
+        for as_ in list(ps):
+            if (
+                as_.tipo == "rango"
+                and ac.sujeto == as_.sujeto
+                and ac.operador[:1] == as_.operador[:1]
+            ):
+                pares.append((ac, as_))
+                pc.remove(ac)
+                ps.remove(as_)
+                break
+
+    # Paso 2b: Coincidencias por sujeto (mismo sujeto, diferente tipo o valor)
     for ac in list(pc):
         for as_ in list(ps):
             if ac.sujeto and ac.sujeto == as_.sujeto:
@@ -405,6 +549,8 @@ def comparar_aserciones(
     5. Se introducen bloques **try/except que suprimen fallos**.
     6. Se evade la prueba con decoradores o llamadas a **skip / xfail**.
     7. Se **amplía la excepción** en ``pytest.raises()`` (e.g. ValueError → Exception).
+    8. Se **amplía una cota** en ``<``, ``<=``, ``>`` o ``>=`` (e.g. ``<= 10`` → ``<= 100``),
+       se cambia su dirección o se reemplaza por un valor no comparable.
 
     Corrige además falsos positivos por reordenamiento emparejando por sujeto.
     """
@@ -518,6 +664,16 @@ def comparar_aserciones(
                     ),
                 )
             )
+            continue
+
+        # Regla de cota ampliada en <, <=, >, >= (#334)
+        if ac.tipo == "rango" and as_.tipo == "rango":
+            motivo_cota = _cota_ampliada(ac, as_)
+            if motivo_cota is not None:
+                es_laundering = True
+                diferencias.append(
+                    DiferenciaAsercion(contrato=ac, sintetizada=as_, motivo=motivo_cota)
+                )
             continue
 
         # Regla de valor esperado cambiado en igualdad (==)

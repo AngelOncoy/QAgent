@@ -588,3 +588,104 @@ def test_modulo_no_importa_llm() -> None:
     assert "qagent.llm" not in codigo_fuente
     assert "LLMClient" not in codigo_fuente
     assert "FakeLLM" not in codigo_fuente
+
+
+# =========================================================================== #
+# Cotas ampliadas en <, <=, >, >= (#334)
+# =========================================================================== #
+
+
+def _par(antes: str, despues: str) -> tuple[str, str]:
+    """Arma un test de una función con la aserción de contrato y la reparada."""
+    plantilla = "def test_cota():\n    resultado = calcular(5)\n    {}\n"
+    return plantilla.format(antes), plantilla.format(despues)
+
+
+@pytest.mark.parametrize(
+    ("antes", "despues"),
+    [
+        ("assert resultado <= 10", "assert resultado <= 100"),
+        ("assert resultado < 10", "assert resultado <= 10"),
+        ("assert resultado < 10", "assert resultado < 10.5"),
+        ("assert resultado >= 18", "assert resultado >= 0"),
+        ("assert resultado > 0", "assert resultado >= 0"),
+        ("assert resultado > 0", "assert resultado > -1"),
+        ("assert resultado < 10", "assert resultado > 10"),
+        ("assert resultado <= LIMITE", "assert resultado <= LIMITE * 2"),
+        ("assert 0 < resultado", "assert -5 < resultado"),
+        ("assert 0 <= resultado < 10", "assert 0 <= resultado < 100"),
+        ("assert 0 <= resultado < 10", "assert -1 <= resultado < 10"),
+    ],
+    ids=[
+        "superior-sube",
+        "superior-estricta-a-inclusiva",
+        "superior-decimal-sube",
+        "inferior-baja",
+        "inferior-estricta-a-inclusiva",
+        "inferior-negativa-baja",
+        "direccion-cambiada",
+        "cota-no-comparable",
+        "constante-a-la-izquierda",
+        "encadenada-superior",
+        "encadenada-inferior",
+    ],
+)
+def test_cota_ampliada_es_laundering(antes: str, despues: str) -> None:
+    """Una reparación que acepta más valores que la cota de contrato se rechaza."""
+    resultado = comparar_aserciones(*_par(antes, despues))
+    assert resultado.es_laundering is True
+    assert any("cota" in d.motivo.lower() for d in resultado.diferencias)
+
+
+@pytest.mark.parametrize(
+    ("antes", "despues"),
+    [
+        ("assert resultado <= 100", "assert resultado <= 10"),
+        ("assert resultado <= 10", "assert resultado < 10"),
+        ("assert resultado >= 0", "assert resultado >= 18"),
+        ("assert resultado >= 0", "assert resultado > 0"),
+        ("assert resultado < 10", "assert resultado < 10"),
+        ("assert resultado < 10", "assert resultado < 10.0"),
+        ("assert 0 < resultado", "assert resultado > 0"),
+        ("assert 0 <= resultado < 10", "assert 0 <= resultado < 10"),
+        ("assert 0 <= resultado < 10", "assert 1 <= resultado < 5"),
+    ],
+    ids=[
+        "superior-endurecida",
+        "superior-inclusiva-a-estricta",
+        "inferior-endurecida",
+        "inferior-inclusiva-a-estricta",
+        "igual",
+        "mismo-valor-decimal",
+        "constante-reescrita-a-la-derecha",
+        "encadenada-igual",
+        "encadenada-endurecida",
+    ],
+)
+def test_cota_igual_o_endurecida_no_es_laundering(antes: str, despues: str) -> None:
+    """Mantener o endurecer una cota no es debilitar la prueba."""
+    resultado = comparar_aserciones(*_par(antes, despues))
+    assert resultado.es_laundering is False
+    assert resultado.diferencias == []
+
+
+def test_cota_encadenada_reordenada_no_es_falso_positivo() -> None:
+    """Separar un rango encadenado en dos aserciones equivalentes no se rechaza."""
+    resultado = comparar_aserciones(
+        *_par(
+            "assert 0 <= resultado < 10",
+            "assert resultado < 10\n    assert resultado >= 0",
+        )
+    )
+    assert resultado.es_laundering is False
+
+
+def test_extraccion_normaliza_cotas() -> None:
+    """Las cotas quedan con el sujeto a la izquierda y el operador normalizado."""
+    aserciones = extraer_aserciones("assert 0 <= x < 10\nassert 5 > y")
+    cotas = [(a.tipo, a.sujeto, a.operador, a.valor) for a in aserciones]
+    assert sorted(cotas) == [
+        ("rango", "x", "<", "10"),
+        ("rango", "x", ">=", "0"),
+        ("rango", "y", "<", "5"),
+    ]
