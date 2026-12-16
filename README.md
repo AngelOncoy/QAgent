@@ -173,7 +173,7 @@ Cómo preparar el entorno, ejecutar las pruebas, construir el instalador y publi
 
 Proyecto del curso Taller Integrador I, Ingeniería de Sistemas e Inteligencia Artificial, Universidad Privada Antenor Orrego (UPAO).
 
-Castillo Pezo, Mateo · Oncoy Patricio, Angel · Rodríguez Malca, Rodrigo · Sanchez Vargas, Adrián
+Castillo Pezo, Mateo · Oliden Agreda, Alejandro · Oncoy Patricio, Angel · Rodríguez Malca, Rodrigo · Sanchez Vargas, Adrián
 
 ## Licencia
 
